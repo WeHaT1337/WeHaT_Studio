@@ -1,0 +1,40 @@
+name: Publish v1.2.6.3
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-1263.yml'
+permissions:
+  contents: write
+concurrency:
+  group: publish-1263
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download verified baseline
+        shell: bash
+        run: |
+          mkdir -p baseline dist
+          gh release download v1.2.6.2 --pattern WEHAT_Studio_v1.2.6.2.zip --pattern WEHAT_Studio_v1.2.6.2.zip.sha256 --dir baseline
+      - name: Build and verify package
+        run: python release/build1263.py baseline/WEHAT_Studio_v1.2.6.2.zip dist
+      - name: Windows integration tests
+        run: python release/test1263.py baseline/WEHAT_Studio_v1.2.6.2.zip dist/WEHAT_Studio_v1.2.6.3.zip
+      - name: Publish stable release
+        shell: bash
+        run: |
+          if gh release view v1.2.6.3 >/dev/null 2>&1; then
+            echo "Version v1.2.6.3 already exists. Refusing to overwrite."
+            exit 0
+          fi
+          gh release create v1.2.6.3 dist/WEHAT_Studio_v1.2.6.3.zip dist/WEHAT_Studio_v1.2.6.3.zip.sha256 --target "$GITHUB_SHA" --title "WEHAT Studio v1.2.6.3 — Windows launcher polish" --notes "Branded Windows window identity and shortcuts. Create desktop shortcut in Settings > About. Compact installation view hides only managed internal files. Known cache files removed and obsolete compatibility backups archived. Hidden-file-safe updater; rendering engine unchanged." --latest
