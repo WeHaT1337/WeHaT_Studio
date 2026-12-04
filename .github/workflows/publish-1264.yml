@@ -1,0 +1,33 @@
+name: Publish v1.2.6.4
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-1264.yml'
+permissions:
+  contents: write
+concurrency:
+  group: publish-1264
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download verified baseline
+        run: |
+          mkdir -p baseline dist
+          gh release download v1.2.6.3 --pattern WEHAT_Studio_v1.2.6.3.zip --pattern WEHAT_Studio_v1.2.6.3.zip.sha256 --dir baseline
+      - name: Build and verify reviewed package
+        run: python3 release/build1264.py baseline/WEHAT_Studio_v1.2.6.3.zip dist
+      - name: Publish stable release
+        run: |
+          if gh release view v1.2.6.4 >/dev/null 2>&1; then
+            echo "Version v1.2.6.4 already exists. Refusing to overwrite."
+            exit 0
+          fi
+          gh release create v1.2.6.4 dist/WEHAT_Studio_v1.2.6.4.zip dist/WEHAT_Studio_v1.2.6.4.zip.sha256 --target "$GITHUB_SHA" --title "WEHAT Studio v1.2.6.4 — Resize performance" --notes "Faster window resizing: reduce repeated timeline and layout redraws, cache preview images, and optimize Studio+ rounded control rendering. Preview and timeline settle after dragging. No new dependencies or video rendering changes." --latest
