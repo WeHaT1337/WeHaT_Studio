@@ -1,0 +1,81 @@
+name: Publish v1.3.3
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-133.yml'
+      - 'release/build133.py'
+      - 'release/quality133.py'
+      - 'release/quality_ui133.py'
+      - 'release/test133.py'
+permissions:
+  contents: write
+concurrency:
+  group: publish-133
+  cancel-in-progress: false
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download verified baseline
+        shell: bash
+        run: |
+          mkdir -p baseline dist
+          gh release download v1.3.2 --pattern WEHAT_Studio_v1.3.2.zip --pattern WEHAT_Studio_v1.3.2.zip.sha256 --dir baseline
+      - name: Build and verify package
+        run: python release/build133.py baseline/WEHAT_Studio_v1.3.2.zip dist
+      - name: Extract package
+        run: python -m zipfile -e dist/WEHAT_Studio_v1.3.3.zip smoke
+      - name: Windows quality UI and updater tests
+        if: runner.os == 'Windows'
+        run: python release/test133.py smoke baseline/WEHAT_Studio_v1.3.2.zip dist/WEHAT_Studio_v1.3.3.zip
+      - name: Install Linux test tools if absent
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v xvfb-run >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y ffmpeg xvfb xauth
+          fi
+      - name: Linux real H.264 HEVC AV1 export tests
+        if: runner.os == 'Linux'
+        run: xvfb-run -a python release/test133.py smoke baseline/WEHAT_Studio_v1.3.2.zip dist/WEHAT_Studio_v1.3.3.zip
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: verified-v133
+          path: dist/*
+          if-no-files-found: error
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-v133
+          path: dist
+      - name: Publish stable release
+        run: |
+          cd dist
+          sha256sum -c WEHAT_Studio_v1.3.3.zip.sha256
+          if gh release view v1.3.3 >/dev/null 2>&1; then
+            echo "Version v1.3.3 already exists. Refusing to overwrite."
+            exit 0
+          fi
+          gh release create v1.3.3 WEHAT_Studio_v1.3.3.zip WEHAT_Studio_v1.3.3.zip.sha256 --target "$GITHUB_SHA" --title "WEHAT Studio v1.3.3 — Export quality and efficiency" --notes "H.264, HEVC and AV1 export choices, quality presets, optional 1440p upscale, SDR Rec.709 finishing, optional colour looks and custom adjustments, AAC bitrate and audio fades, bounded decoder threads, Lanczos crop scaling, preview-only safe-area guide, scroll support and Settings polish. Hardware encoder compatibility requires actual GPU testing. No new runtime dependencies." --latest
