@@ -1,0 +1,46 @@
+name: Publish v1.2.6.5
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-1265.yml'
+      - 'release/build1265.py'
+      - 'release/channel_presets.py'
+      - 'release/test1265.py'
+permissions:
+  contents: write
+concurrency:
+  group: publish-1265
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download verified baseline
+        shell: bash
+        run: |
+          mkdir -p baseline dist
+          gh release download v1.2.6.4 --pattern WEHAT_Studio_v1.2.6.4.zip --pattern WEHAT_Studio_v1.2.6.4.zip.sha256 --dir baseline
+      - name: Build and verify reviewed package
+        run: python release/build1265.py baseline/WEHAT_Studio_v1.2.6.4.zip dist
+      - name: Windows preset and UI smoke tests
+        shell: pwsh
+        run: |
+          python -m zipfile -e dist/WEHAT_Studio_v1.2.6.5.zip smoke
+          python release/test1265.py smoke
+      - name: Publish stable release
+        shell: bash
+        run: |
+          if gh release view v1.2.6.5 >/dev/null 2>&1; then
+            echo "Version v1.2.6.5 already exists. Refusing to overwrite."
+            exit 0
+          fi
+          gh release create v1.2.6.5 dist/WEHAT_Studio_v1.2.6.5.zip dist/WEHAT_Studio_v1.2.6.5.zip.sha256 --target "$GITHUB_SHA" --title "WEHAT Studio v1.2.6.5 — Studio+ performance and channel presets" --notes "Faster Studio+ window resizing using lightweight native drawing for expanding controls, while preserving pink accents and rounded switches and handles. New installs start with an empty channel name field and no dropdown until a preset is saved. Existing preset lists migrate to local preferences. Custom names are saved and can be removed without deleting videos. No new dependencies or video encoding changes." --latest
