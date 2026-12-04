@@ -1,0 +1,97 @@
+name: Publish 1.4.0 Beta 3
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-beta3.yml'
+      - 'development/v1.4.0/package_beta3.py'
+      - 'development/v1.4.0/bridge_beta3.py'
+      - 'development/v1.4.0/test_beta3.py'
+permissions:
+  contents: write
+concurrency:
+  group: publish-beta3
+  cancel-in-progress: false
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SAM2_BUILD_CUDA: '0'
+      OMP_NUM_THREADS: '4'
+      MKL_NUM_THREADS: '4'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download exact Beta 2
+        shell: bash
+        run: |
+          mkdir -p baseline
+          gh release download v1.4.0-beta.2 --pattern WEHAT_Studio_1.4.0_Beta_2.zip --dir baseline
+      - name: Assemble separate Beta 3
+        run: python development/v1.4.0/package_beta3.py baseline/WEHAT_Studio_1.4.0_Beta_2.zip stage dist
+      - name: Test dependencies
+        run: python -m pip install "numpy<3" "opencv-python<5" "onnx<2"
+      - name: Windows rate, reverse recovery and review UI
+        if: runner.os == 'Windows'
+        run: python development/v1.4.0/test_beta3.py stage/WEHAT_Studio_1.4.0_Beta_3
+      - name: Prepare Linux
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v xvfb-run >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y ffmpeg xvfb xauth
+          fi
+      - name: Linux rate, review and real rendering regression
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          xvfb-run -a python development/v1.4.0/test_beta3.py stage/WEHAT_Studio_1.4.0_Beta_3
+          xvfb-run -a python development/v1.4.0/test140.py stage/WEHAT_Studio_1.4.0_Beta_3
+          python development/v1.4.0/test_sam140.py stage/WEHAT_Studio_1.4.0_Beta_3
+      - name: Actual pretrained SAM CPU smoke test
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          python -m pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install --no-build-isolation "git+https://github.com/facebookresearch/sam2.git@2b90b9f5ceec907a1c18123530e92e794ad901a4"
+          mkdir -p checkpoints
+          curl --fail --location --retry 2 --max-time 180 https://dl.fbaipublicfiles.com/segment_anything_2/092824/sam2.1_hiera_tiny.pt -o checkpoints/sam2.1_hiera_tiny.pt
+          echo "7402e0d864fa82708a20fbd15bc84245c2f26dff0eb43a4b5b93452deb34be69  checkpoints/sam2.1_hiera_tiny.pt" | sha256sum -c
+          python development/v1.4.0/test_sam140.py stage/WEHAT_Studio_1.4.0_Beta_3 checkpoints/sam2.1_hiera_tiny.pt
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: verified-beta3
+          path: dist/*
+          if-no-files-found: error
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-beta3
+          path: dist
+      - name: Publish beta only
+        run: |
+          cd dist
+          sha256sum -c WEHAT_Studio_1.4.0_Beta_3.zip.sha256
+          if gh release view v1.4.0-beta.3 >/dev/null 2>&1; then
+            echo "Beta already exists. Refusing overwrite."
+            exit 0
+          fi
+          gh release create v1.4.0-beta.3 WEHAT_Studio_1.4.0_Beta_3.zip WEHAT_Studio_1.4.0_Beta_3.zip.sha256 --target "$GITHUB_SHA" --title "WEHAT Studio 1.4.0 Beta 3 — High-motion tracking" --prerelease --latest=false --notes "Separate test build; reuse Beta 1 AI runtime/models. Selectable 10/20/30 FPS analysis with a 600-sample cap, conditional partial-subject guards, bounded backward recovery from later explicit corrections, synchronized source/crop review, richer mask diagnostics and missing-audio-stream indicator. Real gameplay performance and automatic recovery still require verification. No trained game-specific detector bundled. Stable 1.3.3 unchanged."
