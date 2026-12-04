@@ -12,7 +12,7 @@ permissions:
   contents: write
 concurrency:
   group: publish-beta4
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   verify:
     strategy:
@@ -96,6 +96,10 @@ jobs:
           path: dist
       - name: Publish beta only
         run: |
+          if [ "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" != "$GITHUB_SHA" ]; then
+            echo "Newer development commit exists; refusing to publish stale build."
+            exit 0
+          fi
           cd dist
           sha256sum -c WEHAT_Studio_1.4.0_Beta_4.zip.sha256
           if gh release view v1.4.0-beta.4 >/dev/null 2>&1; then
