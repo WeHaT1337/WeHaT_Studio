@@ -4,12 +4,12 @@ from pathlib import Path
 import tracker132 as legacy
 from shorts_engine import executable
 
-VERSION=3
+VERSION=4
 RATE=10
 PW,PH=108,192
 MAX_SECONDS=60
-MODES=('Automatic visual','AI model','Click to track','SAM 2.1 (box)')
-DEFAULT=dict(legacy.DEFAULT,mode='Click to track',model='',class_id=0,gpu=True,deadzone=12)
+MODES=('Automatic visual','AI model','Click to track','SAM 2.1 (box)','SAM 2.1 + detector')
+DEFAULT=dict(legacy.DEFAULT,mode='Click to track',model='',detector_model='',class_id=0,gpu=True,deadzone=12)
 Cancelled=legacy.Cancelled
 atomic_json=legacy.atomic_json
 cache_files=legacy.cache_files
@@ -23,7 +23,7 @@ def libraries():
 
 def settings(value):
     out=legacy.settings(value);value=value if isinstance(value,dict) else {}
-    out.update(mode=value.get('mode','Click to track'),model=str(value.get('model','')),gpu=bool(value.get('gpu',True)))
+    out.update(mode=value.get('mode','Click to track'),model=str(value.get('model','')),detector_model=str(value.get('detector_model','')),gpu=bool(value.get('gpu',True)))
     if out['mode'] not in MODES:out['mode']='Click to track'
     try:out['class_id']=max(-1,min(255,int(value.get('class_id',0))))
     except (ValueError,TypeError):out['class_id']=0
@@ -38,7 +38,7 @@ def validate_box(box):
     return [l,t,r,b]
 
 def model_signature(options):
-    if options['mode']=='SAM 2.1 (box)':
+    if options['mode'] in ('SAM 2.1 (box)','SAM 2.1 + detector'):
         import sam140
         return sam140.signature(options)
     if options['mode']!='AI model':return None
@@ -318,7 +318,7 @@ def camera_path(boxes,w,h,options,duration):
     return reduced,zoom,framing
 
 def analyze(s,cancel,progress=lambda _:None,preview=True):
-    if s['options']['mode']=='SAM 2.1 (box)':
+    if s['options']['mode'] in ('SAM 2.1 (box)','SAM 2.1 + detector'):
         import sam140
         return sam140.analyze(s,cancel,progress,preview)
     verify(s);cv,np=libraries();cv.setNumThreads(2);w,h=s['w'],s['h'];opt=s['options'];duration=s['end']-s['start']
@@ -385,7 +385,7 @@ def apply_config(cfg,result):
 
 def prepare_batch(cfg,meta,options,cancel,progress=lambda _:None):
     opt=settings(options)
-    if opt['mode']!='AI model':raise ValueError('Automatic batch tracking requires an explicitly selected AI model. Use normal batch export or review visual tracking individually.')
+    if opt['mode'] not in ('AI model','SAM 2.1 + detector'):raise ValueError('Automatic batch tracking requires a compatible recognition model. Use normal batch export or review box tracking individually.')
     s=spec(cfg['source'],cfg['start'],cfg['end'],meta['width'],meta['height'],opt)
     result,_=analyze(s,cancel,progress,preview=False)
     return apply_config(cfg,result)
