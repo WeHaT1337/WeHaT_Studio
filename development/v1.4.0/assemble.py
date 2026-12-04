@@ -16,7 +16,7 @@ def patch_ui(s):
     s=replace(s,'self.seed_ready=False;self.roi=None;','self.frame_index=0;self.anchors={};self.seed_ready=False;self.roi=None;')
     s=replace(s,"'Smart Tracking — experimental'","'Smart Tracking — 1.4.0 development'")
     s=replace(s,"text='Select a subject in the first trimmed frame'","text='Choose automatic tracking or select a subject'")
-    s=replace(s,"text='Drag a tight rectangle around a distinctive, textured part of your character. Analysis is local, with no recognition model or cloud service.'","text='Automatic visual suggests a textured central region, not a recognized character. AI model uses a trusted local ONNX detector. SAM 2.1 follows a selected object using video memory. Click to track uses template matching. All paths require review.'")
+    s=replace(s,"text='Drag a tight rectangle around a distinctive, textured part of your character. Analysis is local, with no recognition model or cloud service.'","text='Automatic visual suggests a textured central region, not a recognized character. AI model uses a trusted local ONNX detector. SAM 2.1 follows a selected object using video memory; hybrid mode initializes it with your local recognition detector. Click to track uses template matching. All paths require review.'")
     s=replace(s,"self.variables={};self.option_widgets=[]","""self.variables={};self.option_widgets=[]
         row=ttk.Frame(panel);row.pack(fill='x',pady=4)
         ttk.Label(row,text='Tracking mode').pack(side='left')
@@ -32,12 +32,21 @@ def patch_ui(s):
             if p:self.variables['model'].set(p);model_name.set(Path(p).name);self.invalidate()
         choose=ttk.Button(row,text='Choose model',command=model);choose.pack(side='right');self.option_widgets.append(choose)
         row=ttk.Frame(panel);row.pack(fill='x',pady=4)
+        self.variables['detector_model']=tk.StringVar(master=top,value=opts['detector_model'])
+        ttk.Label(row,text='Hybrid detector').pack(side='left')
+        detector_name=tk.StringVar(master=top,value=Path(opts['detector_model']).name or 'None selected')
+        ttk.Label(row,textvariable=detector_name,wraplength=180).pack(side='left',padx=5)
+        def detector():
+            p=filedialog.askopenfilename(parent=top,filetypes=[('ONNX detection model','*.onnx')])
+            if p:self.variables['detector_model'].set(p);detector_name.set(Path(p).name);self.invalidate()
+        choose=ttk.Button(row,text='Choose detector',command=detector);choose.pack(side='right');self.option_widgets.append(choose)
+        row=ttk.Frame(panel);row.pack(fill='x',pady=4)
         ttk.Label(row,text='Model class index (−1 = any)').pack(side='left')
         v=tk.StringVar(master=top,value=str(opts['class_id']));self.variables['class_id']=v
         ent=ttk.Entry(row,textvariable=v,width=6);ent.pack(side='right');self.option_widgets.append(ent);v.trace_add('write',lambda *_:self.invalidate())
         self.gpu=tk.BooleanVar(master=top,value=opts['gpu'])
         check=ttk.Checkbutton(panel,text='Prefer supported GPU tracking/inference',variable=self.gpu,command=self.invalidate);check.pack(anchor='w',pady=4);self.option_widgets.append(check)
-        ttk.Label(panel,text='AI model format: raw YOLO detection, RGB float 1×3×640×640 input, output [1,4+classes,N], without NMS. SAM 2.1: official tiny/small .pt checkpoint, installed SAM/PyTorch, select initial box. No pretrained model is included. GPU needs a supported CUDA backend.',wraplength=460).pack(anchor='w',pady=4)
+        ttk.Label(panel,text='AI model format: raw YOLO detection, RGB float 1×3×640×640 input, output [1,4+classes,N], without NMS. SAM 2.1: official tiny/small .pt checkpoint, installed SAM/PyTorch. Hybrid mode also needs a game-compatible ONNX detector. No pretrained model is included. GPU needs a supported CUDA backend.',wraplength=460).pack(anchor='w',pady=4)
         row=ttk.Frame(panel);row.pack(fill='x',pady=4)
         ttk.Label(row,text='Correction time (trimmed sec)').pack(side='left')
         self.seek_var=tk.StringVar(master=top,value='0')
@@ -76,7 +85,8 @@ def patch_ui(s):
     s=replace(s,"w,h=self.seed['w'],self.seed['h'];self.roi=[min(x,a)/w,min(y,b)/h,max(x,a)/w,max(y,b)/h];self.invalidate();self.status.set('Subject selected. Analyze clip to generate the preview.')","""w,h=self.seed['w'],self.seed['h'];box=[min(x,a)/w,min(y,b)/h,max(x,a)/w,max(y,b)/h]
         if self.frame_index==0:
             self.roi=box
-            if self.variables['mode'].get()!='SAM 2.1 (box)':self.variables['mode'].set('Click to track')
+            if self.variables['mode'].get() in ('SAM 2.1 (box)','SAM 2.1 + detector'):self.variables['mode'].set('SAM 2.1 (box)')
+            else:self.variables['mode'].set('Click to track')
         else:
             if len(self.anchors)>=20 and self.frame_index not in self.anchors:self.status.set('Maximum 20 manual corrections.');return
             self.anchors[self.frame_index]=box
@@ -145,7 +155,7 @@ def assemble(source,output):
     s=replace(s,"        self.jobs.append(job)\n    def add_current","""        if mode=='batch' and self.batch_tracking.get():
             import tracking140
             opt=self.app.tracking.options(cfg['channel'])
-            if opt['mode']!='AI model':raise ValueError('Remember AI model mode and a trusted local model for this channel first.')
+            if opt['mode'] not in ('AI model','SAM 2.1 + detector'):raise ValueError('Remember a compatible local recognition model for this channel first.')
             job['tracking_options']=opt;job['model_signature']=tracking140.model_signature(opt)
         self.jobs.append(job)
     def add_current""")
