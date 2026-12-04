@@ -133,8 +133,11 @@ def analyze(s,cancel,progress=lambda _:None,preview=True,predictor_factory=runti
         if not manual and last_mask is None:
             for image in items:append(image,None,False,scene_change(last_image,image))
             return
+        # Condition on the exact last accepted frame, never a stale mask on a different image.
+        prefix=0 if manual else 1
+        inference_items=([last_image]+items) if prefix else items
         with tempfile.TemporaryDirectory(prefix='wehat-sam-') as folder:
-            for i,image in enumerate(items):
+            for i,image in enumerate(inference_items):
                 check()
                 if not cv.imwrite(str(Path(folder)/f'{i:05d}.jpg'),cv.cvtColor(image,cv.COLOR_RGB2BGR),[cv.IMWRITE_JPEG_QUALITY,96]):raise OSError('Could not write temporary inference frame.')
             autocast=torch.autocast('cuda',dtype=torch.bfloat16) if device=='cuda' and torch.cuda.is_bf16_supported() else contextlib.nullcontext()
@@ -150,10 +153,12 @@ def analyze(s,cancel,progress=lambda _:None,preview=True,predictor_factory=runti
                     seen=0
                     for frame_idx,ids,masks in predictor.propagate_in_video(state,start_frame_idx=0):
                         check()
-                        if frame_idx!=seen or seen>=len(items) or list(ids)!=[1]:raise RuntimeError('Unexpected SAM propagation result.')
-                        mask=mask_array(masks[0],(h,w));image=items[seen]
-                        append(image,mask,manual and seen==0,scene_change(last_image,image));seen+=1
-                    if seen!=len(items):raise RuntimeError('SAM did not return every requested frame.')
+                        if frame_idx!=seen or seen>=len(inference_items) or list(ids)!=[1]:raise RuntimeError('Unexpected SAM propagation result.')
+                        if seen>=prefix:
+                            mask=mask_array(masks[0],(h,w));image=inference_items[seen]
+                            append(image,mask,manual and seen==0,scene_change(last_image,image))
+                        seen+=1
+                    if seen!=len(inference_items):raise RuntimeError('SAM did not return every requested frame.')
             finally:
                 if state is not None:predictor.reset_state(state)
     try:
@@ -165,15 +170,6 @@ def analyze(s,cancel,progress=lambda _:None,preview=True,predictor_factory=runti
             if batch and (len(batch)>=WINDOW or i in anchors):
                 process(batch,index);batch=[]
             if not batch:index=i
-            # At a new nonmanual window, transfer the previous mask via a validated
-            # flow warp to the new first image, rather than pretending it is the same frame.
-            if not batch and i not in anchors and last_mask is not None:
-                prev=cv.cvtColor(last_image,cv.COLOR_RGB2GRAY);curr=cv.cvtColor(image,cv.COLOR_RGB2GRAY)
-                flow=cv.calcOpticalFlowFarneback(curr,prev,None,.5,3,15,3,5,1.2,0)
-                gx,gy=np.meshgrid(np.arange(w,dtype=np.float32),np.arange(h,dtype=np.float32))
-                warped=cv.remap(last_mask.astype(np.uint8),gx+flow[:,:,0],gy+flow[:,:,1],cv.INTER_NEAREST)>0
-                if scene_change(last_image,image) or describe(image,warped) is None:last_mask=None;guard.blocked=True
-                else:last_mask=warped
             batch.append(image)
         process(batch,index)
         if len(boxes)<max(1,math.floor(duration*tr.RATE)-1):raise ValueError('Recording ended before the selected trim.')
