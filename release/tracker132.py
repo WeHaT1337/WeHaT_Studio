@@ -155,17 +155,31 @@ def score(a,b):return sum(abs(x-y) for x,y in zip(a,b))/len(a)
 def match(frame,w,h,cx,cy,rx,ry,template,sensitivity,cancel):
     radius=round(14+sensitivity*.38);step=4
     lo=max(rx,cx-radius);hi=min(w-1-rx,cx+radius);top=max(ry,cy-radius);bottom=min(h-1-ry,cy+radius)
-    candidates=[]
-    for y in range(top,bottom+1,step):
+    candidates=[];seen=set()
+    def evaluate(x,y):
+        if (x,y) in seen:return
+        seen.add((x,y));v=score(template,patch(frame,w,x,y,rx,ry));candidates.append((v,x,y))
+    # Align the wide grid to the previous center, not the clipped search bounds.
+    # A dense local search protects high-frequency textures from coarse-grid aliasing.
+    for y in range(cy-radius//step*step,cy+radius+1,step):
         if cancel.is_set():raise Cancelled()
-        for x in range(lo,hi+1,step):
-            v=score(template,patch(frame,w,x,y,rx,ry));candidates.append((v,x,y))
+        if not top<=y<=bottom:continue
+        for x in range(cx-radius//step*step,cx+radius+1,step):
+            if lo<=x<=hi:evaluate(x,y)
+    for y in range(max(top,cy-8),min(bottom,cy+8)+1):
+        if cancel.is_set():raise Cancelled()
+        for x in range(max(lo,cx-8),min(hi,cx+8)+1):evaluate(x,y)
     if not candidates:return cx,cy,False,255.
+    # Refine multiple strong, spatially distinct coarse matches rather than just one.
+    seeds=[]
+    for v,x,y in sorted(candidates):
+        if all(abs(x-xx)>4 or abs(y-yy)>4 for _,xx,yy in seeds):seeds.append((v,x,y))
+        if len(seeds)>=5:break
+    for _,x,y in seeds:
+        for yy in range(max(top,y-3),min(bottom,y+3)+1):
+            if cancel.is_set():raise Cancelled()
+            for xx in range(max(lo,x-3),min(hi,x+3)+1):evaluate(xx,yy)
     best=min(candidates)
-    for y in range(max(ry,best[2]-3),min(h-1-ry,best[2]+3)+1):
-        for x in range(max(rx,best[1]-3),min(w-1-rx,best[1]+3)+1):
-            v=score(template,patch(frame,w,x,y,rx,ry))
-            if v<best[0]:best=v,x,y
     v,x,y=best
     alt=min((a for a,xx,yy in candidates if abs(xx-x)>max(6,rx) or abs(yy-y)>max(6,ry)),default=255.)
     good=v<=26+sensitivity*.12 and (alt-v>=2.0 or v<7)
