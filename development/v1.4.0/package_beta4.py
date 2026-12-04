@@ -28,9 +28,9 @@ def build(source,stage,out):
     patch('tracking140.py',tracker)
     def sam(s):
         s=replace(s,'import bridge_beta3','import bridge_beta3\nimport recovery_beta4')
-        s=replace(s,'last_box=roi;batch=[];index=0;bridged=[];partial=[];mask_diagnostics={}','last_box=roi;batch=[];index=0;bridged=[];partial=[];mask_diagnostics={}\n    search=recovery_beta4.Search();auto_events=[];motion_seconds=[];search_probes=0;search_inferences=0;motion_run=0\n    enabled=opts.get("auto_recovery",True)')
+        s=replace(s,'last_box=roi;batch=[];index=0;bridged=[];partial=[];mask_diagnostics={}','last_box=roi;batch=[];index=0;bridged=[];partial=[];mask_diagnostics={}\n    search=recovery_beta4.Search();auto_events=[];motion_seconds=[];search_probes=0;search_inferences=0;motion_run=0;last_good_index=-1\n    enabled=opts.get("auto_recovery",True)')
         s=replace(s,'    def append(image,mask,manual,cut):','    def append(image,mask,manual,cut,confirmed=None,unverified=False):')
-        s=replace(s,'        nonlocal last_box,last_mask,last_image,trusted_mask,trusted_image,gap\n        box,reason=guard.accept(image,mask,manual,cut)',"""        nonlocal last_box,last_mask,last_image,trusted_mask,trusted_image,gap,motion_run
+        s=replace(s,'        nonlocal last_box,last_mask,last_image,trusted_mask,trusted_image,gap\n        box,reason=guard.accept(image,mask,manual,cut)',"""        nonlocal last_box,last_mask,last_image,trusted_mask,trusted_image,gap,motion_run,last_good_index
         immediate=guard.misses==0
         if confirmed is not None:
             # Only called with a mask independently confirmed by the three-frame search.
@@ -57,7 +57,7 @@ def build(source,stage,out):
                     guard.misses=0;guard.pending=None;reason=''
                     motion_run+=1;motion_seconds.append(round(len(boxes)/rate,3))
             if box is None or not motion_seconds or motion_seconds[-1]!=round(len(boxes)/rate,3):motion_run=0""")
-        s=replace(s,"            trusted_mask=last_mask;trusted_image=image;gap=[]","            trusted_mask=last_mask;trusted_image=image;gap=[]\n            if manual and enabled:search.learn(image,mask)")
+        s=replace(s,"            trusted_mask=last_mask;trusted_image=image;gap=[]","            trusted_mask=last_mask;trusted_image=image;gap=[]\n            last_good_index=len(boxes)\n            if manual and enabled:search.learn(image,mask)")
         s=replace(s,'    def process(items,base):','    def process(items,base,allow_recovery=True):')
         s=replace(s,'        if not manual and (trusted_mask is None or len(gap)>guard.max_gap or guard.blocked):\n            for image in items:append(image,None,False,scene_change(last_image,image))\n            return',"""        if not manual and (trusted_mask is None or len(gap)>guard.max_gap or guard.blocked):
             if enabled and allow_recovery and search.hist is not None and not guard.blocked:
@@ -67,7 +67,7 @@ def build(source,stage,out):
         s=replace(s,'            state=None\n            try:\n                with torch.inference_mode(),autocast:',"            state=None;interrupted=False;seen=0\n            try:\n                with torch.inference_mode(),autocast:")
         s=replace(s,"                        seen+=1\n                    if seen!=len(inference_items):raise RuntimeError('SAM did not return every requested frame.')","""                        seen+=1
                         if (enabled and allow_recovery and search.hist is not None and not guard.blocked
-                                and guard.misses>=max(3,round(rate*.15)) and len(inference_items)-seen>=3
+                                and guard.misses>guard.max_gap and len(inference_items)-seen>=3
                                 and search_probes<48 and search_inferences<8):
                             interrupted=True;break
                     if not interrupted and seen!=len(inference_items):raise RuntimeError('SAM did not return every requested frame.')""")
@@ -86,6 +86,14 @@ def build(source,stage,out):
             if offset%max(1,round(rate*.15))==0 and offset+3<=len(items) and search_probes<48 and search_inferences<8:
                 search_probes+=1
                 proposals=search.sequence(items[offset:offset+3],previous)
+                if proposals is not None and guard.last is not None and last_good_index>=0:
+                    age=base+offset-last_good_index
+                    gx,gy=guard.center(guard.last);px,py=guard.center(proposals[0])
+                    size=max(guard.last[2:]);extent=max(w,h)
+                    radius=min(extent*.55,max(size*2.5,extent*.15)+age*max(3,size*.25))
+                    # The full image is searched, but a distant same-colour object is
+                    # not a verified identity. Require temporal and positional plausibility.
+                    if age>rate*3 or math.hypot(px-gx,py-gy)>radius:proposals=None
                 if proposals is not None:
                     search_inferences+=1
                     masks=recovery_beta4.verify_sequence(predictor,torch,device,items[offset:offset+3],proposals,search,cancel)
@@ -111,7 +119,7 @@ def build(source,stage,out):
                 except (OSError,ValueError):pass""")
         s=replace(s,'    def options(self,channel=None):return tracker.settings(self.preferences.get(self.channel() if channel is None else channel))',"""    def options(self,channel=None):
         opts=tracker.settings(self.preferences.get(self.channel() if channel is None else channel))
-        if opts['mode'] in ('SAM 2.1 (box)','SAM 2.1 + detector') and (not opts['model'] or not Path(opts['model']).is_file()):
+        if opts['mode'] in ('SAM 2.1 (box)','SAM 2.1 + detector') and (not opts['model'] or not Path(opts['model']).is_file() or Path(opts['model']).suffix.lower()!='.pt'):
             opts['model']=self.available_sam()
         return opts
     @staticmethod
@@ -129,7 +137,7 @@ def build(source,stage,out):
         row=ttk.Frame(panel);row.pack(fill='x',pady=4)
         self.variables['model']""")
         s=replace(s,"        def model():\n","""        def mode_changed():
-            if mode.get() in ('SAM 2.1 (box)','SAM 2.1 + detector') and not Path(self.variables['model'].get()).is_file():
+            if mode.get() in ('SAM 2.1 (box)','SAM 2.1 + detector') and (not Path(self.variables['model'].get()).is_file() or Path(self.variables['model'].get()).suffix.lower()!='.pt'):
                 p=self.available_sam();self.variables['model'].set(p);model_name.set(Path(p).name or 'None selected')
             self.invalidate()
         def model():
