@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory() as td:
     s['roi']=[47/w,67/h,73/w,93/h]
     imgs=[frame(w,h,60+4*i,80) for i in range(10)]
     original=t.frames
-    t.frames=lambda spec,cancel,first=False:iter(imgs[:1] if first else imgs)
+    t.frames=lambda spec,cancel,first=False:(b for b in (imgs[:1] if first else imgs))
     progress=[];event=threading.Event()
     result,raw=t.analyze(s,event,progress.append)
     assert not result['uncertain'],result
@@ -58,12 +58,12 @@ with tempfile.TemporaryDirectory() as td:
         print('Actual FFmpeg decoding and moving-subject preview passed.')
     else:
         studio.probe=engine.probe=lambda _:{'duration':2.,'width':w,'height':h,'audio':False}
-        t.frames=lambda spec,cancel,first=False:iter(imgs[:1] if first else imgs)
+        t.frames=lambda spec,cancel,first=False:(b for b in (imgs[:1] if first else imgs))
     studio.SETTINGS=p/'settings.json';a=studio.Studio();a.update();a.load_source(str(clip));a.update()
     a.vars['start'].set('0');a.vars['end'].set('2')
     tr=a.tracking;tr.remember('Channel A',opts);tr.remember('Channel B',dict(opts,zoom=2));assert tr.options('Channel A')['zoom']==1.2 and tr.options('Channel B')['zoom']==2
     tr.remember(tr.channel(),opts)
-    tr.open();wait(a,lambda:tr.seed_ready)
+    tr.open();wait(a,lambda:not tr.running);assert tr.seed_ready,tr.status.get()
     tr.roi=s['roi'];tr.start();wait(a,lambda:not tr.running)
     assert tr.result and not tr.result['uncertain'],tr.status.get()
     assert a.zoom.get() is False and tr.photo
