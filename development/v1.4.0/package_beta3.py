@@ -43,6 +43,9 @@ def build(source,stage,out):
             sw=min(480,w);sh=max(1,round(h*sw/w))
             thumb=cv.resize(image,(sw,sh),interpolation=cv.INTER_AREA)
             ok,jpeg=cv.imencode('.jpg',cv.cvtColor(thumb,cv.COLOR_RGB2BGR),[cv.IMWRITE_JPEG_QUALITY,65])
+            if ok and len(jpeg)>33000:ok,jpeg=cv.imencode('.jpg',cv.cvtColor(thumb,cv.COLOR_RGB2BGR),[cv.IMWRITE_JPEG_QUALITY,40])
+            if ok and len(jpeg)>33000:
+                tiny=cv.resize(thumb,(max(1,sw//2),max(1,sh//2)),interpolation=cv.INTER_AREA);ok,jpeg=cv.imencode('.jpg',cv.cvtColor(tiny,cv.COLOR_RGB2BGR),[cv.IMWRITE_JPEG_QUALITY,40])
             if not ok or len(jpeg)>33000:raise ValueError('Source preview exceeds safe thumbnail size.')
             thumbs.append(base64.b64encode(jpeg).decode('ascii'))
         mx=grid_x*""")
@@ -165,7 +168,10 @@ def build(source,stage,out):
     def play(self):
         if not self.raw or not self.result or not self.window or self.paused:return
         rate=self.result.get('sample_rate',10);i=self.index%self.result['frames']
-        self.show_frame(i);self.index=i+max(1,rate//10)
+        try:self.show_frame(i)
+        except Exception as e:
+            self.paused=True;self.status.set('Preview could not be decoded. Disable cache and analyze again.');return
+        self.index=i+max(1,rate//10)
         self.preview_job=self.window.after(100,self.play)
 """+s[b:]
         # Ensure preview pause/resume doesn't overwrite a manual correction being edited.
