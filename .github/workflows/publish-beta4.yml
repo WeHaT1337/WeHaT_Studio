@@ -6,7 +6,7 @@ on:
     paths:
       - '.github/workflows/publish-beta4.yml'
       - 'development/v1.4.0/package_beta4.py'
-      - 'development/v1.4.0/bridge_beta4.py'
+      - 'development/v1.4.0/recovery_beta4.py'
       - 'development/v1.4.0/test_beta4.py'
 permissions:
   contents: write
