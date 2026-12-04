@@ -12,7 +12,7 @@ LIMIT=1000
 QUEUE_LIMIT=300
 
 def key(path):
-    return os.path.normcase(str(Path(path).resolve()))
+    return os.path.normcase(os.path.abspath(os.path.normpath(path)))
 
 def signature(path):
     s=Path(path).stat()
@@ -93,7 +93,7 @@ class Automation:
         try:data=json.loads(self.path.read_text(encoding='utf-8'))
         except (OSError,ValueError):data={}
         if not isinstance(data,dict):data={}
-        self.clips={};self.jobs=[]
+        self.clips={};self.jobs=[];self.ignored=data.get('ignored',{}) if isinstance(data.get('ignored',{}),dict) else {}
         for item in data.get('clips',[])[:LIMIT]:
             if isinstance(item,dict) and isinstance(item.get('path'),str) and isinstance(item.get('signature'),list):
                 self.clips[key(item['path'])]=item
@@ -117,22 +117,22 @@ class Automation:
         ttk.Label(p,textvariable=self.watch_status,style='Hint.TLabel',wraplength=460).grid(row=3,column=0,columnspan=3,sticky='w',pady=4)
         self.library=self.tree(p,4,('clip','size'),('Recording','Size'),(210,85),7)
         b=ttk.Frame(p);b.grid(row=5,column=0,columnspan=3,sticky='ew',pady=5)
-        for label,cb in [('Add files',self.add_files),('Open clip',self.open_clip),('Remove from list',self.remove_clips)]:
+        for label,cb in [('Add files',self.add_files),('Open clip',self.open_clip),('Remove',self.remove_clips)]:
             ttk.Button(b,text=label,command=cb).pack(side='left',padx=(0,4))
         self.library.bind('<Double-1>',lambda e:self.open_clip())
         b=ttk.Frame(p);b.grid(row=6,column=0,columnspan=3,sticky='ew',pady=4)
         ttk.Label(b,text='Batch: last').pack(side='left');ttk.Entry(b,textvariable=self.seconds,width=5).pack(side='left',padx=4);ttk.Label(b,text='seconds').pack(side='left')
         ttk.Button(b,text='Queue selected',command=self.add_batch).pack(side='right')
-        self.app.hint(p,7,'Batch uses the current channel, crop, caption style, hook and music. Timed captions, sound effects, zoom and slow motion are reset for each replay. Original files stay untouched.')
+        self.app.hint(p,7,'Batch uses the current channel, crop, caption style, hook and music. Timed captions, sound effects, zoom and slow motion are reset for each replay. Original files stay untouched. Select Queue edit to preserve every current edit.')
         ttk.Separator(p).grid(row=8,column=0,columnspan=3,sticky='ew',pady=8)
         ttk.Label(p,text='Export queue',font=self.app.heading_font).grid(row=9,column=0,columnspan=3,sticky='w')
         self.table=self.tree(p,10,('clip','status'),('Recording','Status'),(210,110),6)
         b=ttk.Frame(p);b.grid(row=11,column=0,columnspan=3,sticky='ew',pady=5)
-        ttk.Button(b,text='Queue current edit',command=self.add_current).pack(side='left',padx=(0,4))
-        ttk.Button(b,text='Start queue',style='Primary.TButton',command=self.start).pack(side='left',padx=4)
-        ttk.Button(b,text='Stop after current',command=self.stop).pack(side='left',padx=4)
+        ttk.Button(b,text='Queue edit',command=self.add_current).pack(side='left',padx=(0,4))
+        ttk.Button(b,text='Start',style='Primary.TButton',command=self.start).pack(side='left',padx=4)
+        ttk.Button(b,text='Stop after clip',command=self.stop).pack(side='left',padx=4)
         b=ttk.Frame(p);b.grid(row=12,column=0,columnspan=3,sticky='ew',pady=5)
-        for label,cb in [('Retry selected',self.retry),('Remove selected',self.remove_jobs),('Clear finished',self.clear_finished)]:
+        for label,cb in [('Retry',self.retry),('Remove',self.remove_jobs),('Clear finished',self.clear_finished)]:
             ttk.Button(b,text=label,command=cb).pack(side='left',padx=(0,4))
         self.progress=ttk.Progressbar(p,mode='determinate');self.progress.grid(row=13,column=0,columnspan=3,sticky='ew',pady=5)
         ttk.Label(p,textvariable=self.queue_status,wraplength=460).grid(row=14,column=0,columnspan=3,sticky='w')
@@ -149,7 +149,7 @@ class Automation:
         p=studio_theme.palette(self.app);s=ttk.Style(self.app);s.configure('Treeview',background=p['field'],fieldbackground=p['field'],foreground=p['fg'],font=self.app.ui_font,rowheight=max(26,self.app.ui_font.metrics('linespace')+9))
         s.configure('Treeview.Heading',background=p['surface'],foreground=p['fg'],font=self.app.bold_font);s.map('Treeview',background=[('selected',p['hover'])],foreground=[('selected',p['fg'])])
     def save(self):
-        try:atomic_json(self.path,{'watch_folder':self.folder.get(),'watch_enabled':self.enabled.get(),'batch_seconds':self.seconds.get(),'clips':list(self.clips.values()),'jobs':self.jobs})
+        try:atomic_json(self.path,{'watch_folder':self.folder.get(),'watch_enabled':self.enabled.get(),'batch_seconds':self.seconds.get(),'clips':list(self.clips.values()),'jobs':self.jobs,'ignored':self.ignored})
         except (OSError,ValueError) as e:self.app.status.set('Automation settings not saved: '+str(e))
     def browse(self):
         p=filedialog.askdirectory(parent=self.app,initialdir=self.folder.get() or str(Path.home()))
@@ -161,6 +161,8 @@ class Automation:
         changed=False
         for item in items:
             k=key(item['path'])
+            if self.ignored.get(k)==item['signature']:continue
+            self.ignored.pop(k,None)
             if self.clips.get(k)!=item:self.clips[k]=item;changed=True
         if changed:
             if len(self.clips)>LIMIT:self.clips=dict(sorted(self.clips.items(),key=lambda x:x[1]['signature'][1],reverse=True)[:LIMIT])
@@ -175,7 +177,8 @@ class Automation:
         paths=filedialog.askopenfilenames(parent=self.app,filetypes=[('Video files',' '.join('*'+x for x in sorted(VIDEO)))])
         items=[]
         for path in paths:
-            try:items.append(entry(path))
+            try:
+                item=entry(path);self.ignored.pop(key(item['path']),None);items.append(item)
             except (OSError,ValueError) as e:self.watch_status.set(str(e))
         self.add_entries(items)
     def open_clip(self):
@@ -183,10 +186,14 @@ class Automation:
         if not selected or self.app.busy:return
         item=self.clips[selected[0]];self.app.load_source(item['path']);self.app.nb.select(0)
     def remove_clips(self):
-        for k in self.library.selection():self.clips.pop(k,None)
+        for k in self.library.selection():
+            item=self.clips.pop(k,None)
+            if item:self.ignored[k]=item['signature']
+        if len(self.ignored)>LIMIT:self.ignored=dict(list(self.ignored.items())[-LIMIT:])
         self.refresh_library();self.save()
-        self.watch_status.set('Removed from library only. Watched files can reappear while automatic import is on.')
+        self.watch_status.set('Removed from library only. Add files to restore a removed recording.')
     def enqueue(self,cfg,mode='edit',seconds=25):
+        if self.folder.get().strip() and inside(channel_presets.export_folder(cfg['folder'],cfg['channel']),self.folder.get().strip()):raise ValueError('Choose an output folder outside the watched replay folder.')
         if len(self.jobs)>=QUEUE_LIMIT:raise ValueError('Queue limit reached. Clear completed jobs first.')
         item=entry(cfg['source']);job={'id':uuid.uuid4().hex,'config':copy.deepcopy(cfg),'signature':item['signature'],'mode':mode,'seconds':seconds,'status':'Queued','error':'','output':''}
         self.jobs.append(job)
