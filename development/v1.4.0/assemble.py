@@ -117,6 +117,10 @@ def assemble(source,output):
     s=replace(s,"self.title(f'WEHAT Studio — v{updater.VERSION}')","self.title('WEHAT Studio — 1.4.0 DEVELOPMENT')")
     # Development builds use a separate preferences directory and never check for production updates.
     s=replace(s,"self.auto_updates=tk.BooleanVar(value=prefs.get('auto_updates',True))","self.auto_updates=tk.BooleanVar(value=False)")
+    s=replace(s,"/'Roblox Shorts Studio'/'settings.json'","/'WEHAT Studio Development'/'settings.json'")
+    s=replace(s,"Path.home()/'Videos'/'WEHAT Studio'","Path.home()/'Videos'/'WEHAT Studio Development'")
+    s=replace(s,"        self.after(1100,lambda:desktop_integration.startup(self))","        # No production shortcuts or compact-folder changes in development.")
+    s=replace(s,"    def check_updates(self,manual=False):","    def check_updates(self,manual=False):\n        self.update_status.set('Development build: production updates disabled.');return\n    def _production_check_updates_disabled(self,manual=False):")
     d['studio.py']=s.encode()
     s=d['shorts_engine.py'].decode()
     s=replace(s,'import quality133 as quality','import quality133 as quality\nimport camera140')
