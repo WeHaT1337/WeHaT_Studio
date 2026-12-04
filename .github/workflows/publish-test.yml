@@ -1,0 +1,22 @@
+name: Publish v1.2.4 updater test
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download verified baseline
+        run: |
+          mkdir -p baseline dist
+          gh release download v1.2.3 --pattern WEHAT_Studio_v1.2.3.zip --pattern WEHAT_Studio_v1.2.3.zip.sha256 --dir baseline
+      - name: Build test package
+        run: python3 release/build_release.py baseline/WEHAT_Studio_v1.2.3.zip dist
+      - name: Publish stable test release
+        run: |
+          gh release create v1.2.4 dist/WEHAT_Studio_v1.2.4.zip dist/WEHAT_Studio_v1.2.4.zip.sha256 --target "$GITHUB_SHA" --title "WEHAT Studio v1.2.4" --notes "Updater compatibility test. Editing engine unchanged. Clearer error if no accessible stable release is found." --latest
