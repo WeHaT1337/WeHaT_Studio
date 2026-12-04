@@ -107,7 +107,7 @@ def assemble(source,output):
         m=json.loads(raw);assert m['version']=='1.3.3'
         assert set(z.namelist())==set(m['files'])|{'package_manifest.json'}
         d={n:z.read(n) for n in m['files']};assert all(sha(d[n])==h for n,h in m['files'].items())
-    for name in ('tracking140.py','camera140.py','sam140.py')
+    for name in ('tracking140.py','camera140.py','sam140.py'):
         d[name]=(HERE/name).read_text(encoding='utf-8').encode()
     d['tracking_ui140.py']=patch_ui(d['tracking_ui132.py'].decode()).encode()
     s=d['studio.py'].decode()
