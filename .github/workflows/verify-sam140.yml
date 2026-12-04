@@ -1,0 +1,52 @@
+name: Verify SAM 2.1 development
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/verify-sam140.yml'
+      - 'development/v1.4.0/sam140.py'
+      - 'development/v1.4.0/test_sam140.py'
+      - 'development/v1.4.0/tracking140.py'
+      - 'development/v1.4.0/assemble.py'
+permissions:
+  contents: read
+concurrency:
+  group: verify-sam140
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SAM2_BUILD_CUDA: '0'
+      OMP_NUM_THREADS: '4'
+      MKL_NUM_THREADS: '4'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Assemble isolated development build
+        shell: bash
+        run: |
+          mkdir -p baseline
+          gh release download v1.3.3 --pattern WEHAT_Studio_v1.3.3.zip --pattern WEHAT_Studio_v1.3.3.zip.sha256 --dir baseline
+          python development/v1.4.0/assemble.py baseline/WEHAT_Studio_v1.3.3.zip devbuild
+      - name: Test adapter with deterministic masks
+        run: |
+          python -m pip install "numpy<3" "opencv-python<5"
+          python development/v1.4.0/test_sam140.py devbuild
+      - name: Install official pinned SAM 2 runtime
+        run: |
+          python -m pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install --no-build-isolation "git+https://github.com/facebookresearch/sam2.git@2b90b9f5ceec907a1c18123530e92e794ad901a4"
+      - name: Download official tiny checkpoint for synthetic test
+        run: |
+          mkdir -p checkpoints
+          curl --fail --location --retry 2 --max-time 180 https://dl.fbaipublicfiles.com/segment_anything_2/092824/sam2.1_hiera_tiny.pt -o checkpoints/sam2.1_hiera_tiny.pt
+          sha256sum checkpoints/sam2.1_hiera_tiny.pt
+      - name: Actual pretrained CPU inference
+        run: python development/v1.4.0/test_sam140.py devbuild checkpoints/sam2.1_hiera_tiny.pt
