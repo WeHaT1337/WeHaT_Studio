@@ -1,0 +1,83 @@
+name: Publish 1.4.0 Beta 1
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-beta1.yml'
+      - 'development/v1.4.0/package_beta1.py'
+      - 'development/v1.4.0/ai_beta1.py'
+      - 'development/v1.4.0/test_beta1.py'
+permissions:
+  contents: write
+concurrency:
+  group: publish-beta1
+  cancel-in-progress: false
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download stable baseline
+        shell: bash
+        run: |
+          mkdir -p baseline
+          gh release download v1.3.3 --pattern WEHAT_Studio_v1.3.3.zip --pattern WEHAT_Studio_v1.3.3.zip.sha256 --dir baseline
+      - name: Build isolated beta package
+        run: python development/v1.4.0/package_beta1.py baseline/WEHAT_Studio_v1.3.3.zip stage dist
+      - name: Verify native Windows beta and actual optional CPU installation
+        if: runner.os == 'Windows'
+        run: python development/v1.4.0/test_beta1.py stage/WEHAT_Studio_1.4.0_Beta_1 --install-cpu
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          python -m pip install "numpy<3" "opencv-python<5" "onnx<2"
+          if ! command -v ffmpeg >/dev/null || ! command -v xvfb-run >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y ffmpeg xvfb xauth
+          fi
+      - name: Linux beta and real rendering regression
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          xvfb-run -a python development/v1.4.0/test_beta1.py stage/WEHAT_Studio_1.4.0_Beta_1
+          xvfb-run -a python development/v1.4.0/test140.py stage/WEHAT_Studio_1.4.0_Beta_1
+          python development/v1.4.0/test_sam140.py stage/WEHAT_Studio_1.4.0_Beta_1
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: verified-beta1
+          path: dist/*
+          if-no-files-found: error
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-beta1
+          path: dist
+      - name: Publish separate prerelease only
+        run: |
+          cd dist
+          sha256sum -c WEHAT_Studio_1.4.0_Beta_1.zip.sha256
+          if gh release view v1.4.0-beta.1 >/dev/null 2>&1; then
+            echo "Beta already exists. Refusing overwrite."
+            exit 0
+          fi
+          gh release create v1.4.0-beta.1 WEHAT_Studio_1.4.0_Beta_1.zip WEHAT_Studio_1.4.0_Beta_1.zip.sha256 --target "$GITHUB_SHA" --title "WEHAT Studio 1.4.0 Beta 1 — Local AI testing" --prerelease --latest=false --notes "Separate test build. Extract into a NEW folder; do not overwrite 1.3.3. Python 3.12 and FFmpeg required. Start START_BETA.cmd, Settings > AI Engine > Open AI Engine manager. Choose NVIDIA CUDA or CPU runtime, download and verify official SAM Tiny or Small, use for channel, restart Beta. CUDA and real gameplay accuracy still need hardware testing. No game-specific recognition detector bundled. Stable updater remains on 1.3.3."
