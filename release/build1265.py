@@ -6,7 +6,7 @@ def replace(s,a,b):
     if s.count(a)!=1:raise ValueError('Unexpected baseline: '+a[:120])
     return s.replace(a,b,1)
 def patch(d):
-    d['channel_presets.py']=Path(__file__).with_name('channel_presets.py').read_bytes()
+    d['channel_presets.py']=Path(__file__).with_name('channel_presets.py').read_text(encoding='utf-8').encode('utf-8')
     s=d['studio.py'].decode();s=replace(s,'import resize_patch\n','import resize_patch\nimport channel_presets\n');s=replace(s,"channel='The Oofice'","channel=''")
     s=replace(s,"self.vars['folder'].set(prefs.get('folder',DEFAULTS['folder']))","self.vars['folder'].set(prefs.get('folder',DEFAULTS['folder']))\n        self.channel_names,selected=channel_presets.load(prefs,PRESETS);self.vars['channel'].set(selected)")
     s=replace(s,"self.combo(f,2,'Channel preset','channel',list(PRESETS))","channel_presets.row(self,f,2)")
