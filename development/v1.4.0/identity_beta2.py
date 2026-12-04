@@ -70,7 +70,8 @@ class Guard:
         if continuous and anchor<=.48 and recent<=.32:
             self.recent=(.85*self.recent+.15*hist).astype(np.float32)
             if gallery>.10 and anchor<=.40:
-                self.reference.append(hist.copy());self.reference=self.reference[:1]+self.reference[-7:]
+                self.reference.append(hist.copy())
+                if len(self.reference)>8:self.reference=self.reference[:1]+self.reference[-7:]
         elif anchor<=.32:self.recent=hist.copy()
         self.velocity=(.65*self.velocity[0]+.35*(x-xx),.65*self.velocity[1]+.35*(y-yy)) if not self.misses else (0.,0.)
         self.last=box;self.area=area;self.misses=0;self.pending=None
