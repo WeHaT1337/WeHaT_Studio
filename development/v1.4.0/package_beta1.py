@@ -65,7 +65,11 @@ def build(baseline,stage,out):
         return s
     patch(root/'sam140.py',sam)
     # No stable version claims in project metadata or recovery header; beta updater remains disabled.
-    patch(root/'updater.py',lambda s:replace(s,"VERSION = '1.3.3'","VERSION = '1.4.0-beta.1'"))
+    def updater(s):
+        s=replace(s,"VERSION = '1.3.3'","VERSION = '1.4.0-beta.1'")
+        s=replace(s," / 'WEHAT Studio'"," / 'WEHAT Studio Beta 1'")
+        return s
+    patch(root/'updater.py',updater)
     (root/'START_BETA.pyw').write_text('''"""Separate Beta 1 launcher; optional runtime is selected on restart."""
 import os,sys,subprocess,traceback
 from pathlib import Path
@@ -86,7 +90,7 @@ except Exception:
     p.write_text(traceback.format_exc(),encoding='utf-8')
     mb.showerror('WEHAT Studio Beta 1','Startup failed. Details: '+str(p))
 ''',encoding='utf-8')
-    (root/'START_BETA.cmd').write_text('@echo off\ncd /d "%~dp0"\nwhere pyw.exe >nul 2>nul\nif errorlevel 1 goto fallback\nstart "" pyw.exe -3.12 "%~dp0START_BETA.pyw"\nexit /b\n:fallback\nstart "" pythonw.exe "%~dp0START_BETA.pyw"\n',encoding='utf-8')
+    (root/'START_BETA.cmd').write_text('@echo off\ncd /d "%~dp0"\nwhere pyw.exe >nul 2>nul\nif errorlevel 1 goto fallback\npy.exe -3.12 -c "import tkinter" >nul 2>nul\nif errorlevel 1 goto fallback\nstart "" pyw.exe -3.12 "%~dp0START_BETA.pyw"\nexit /b\n:fallback\nstart "" pythonw.exe "%~dp0START_BETA.pyw"\n',encoding='utf-8')
     (root/'START_HERE.txt').write_text('''WEHAT STUDIO 1.4.0 BETA 1 — SEPARATE TEST BUILD
 
 1. Extract the entire named beta folder into a NEW location. Never extract it over 1.3.3.
