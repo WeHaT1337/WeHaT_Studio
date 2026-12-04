@@ -53,20 +53,20 @@ with tempfile.TemporaryDirectory() as td:
     model=p/'sam2.1_hiera_tiny.pt';model.write_bytes(b'placeholder')
     opt=dict(tr.DEFAULT,mode=sam.MODE,model=str(model),gpu=False,smoothing=40,zoom=1.,rate=20,auto_recovery=True)
     roi=[20/W,64/H,52/W,112/H]
-    spec=tr.spec(clip,0,1.5,W,H,opt,roi)
-    imgs=[fixture(20+i)[0] if i<5 else fixture(120+min(4*(i-5),100))[0] for i in range(30)]
+    spec=tr.spec(clip,0,3,W,H,opt,roi)
+    imgs=[fixture(20+i)[0] if i<5 else fixture(100+2*(i-5))[0] for i in range(60)]
     original=tr.frames
     tr.frames=lambda s,cancel,first=False,offset=0:(im.tobytes() for im in imgs)
     try:
         predictor=PredictorFixture()
         result,_=sam.analyze(spec,threading.Event(),preview=False,predictor_factory=lambda s:(predictor,TorchFixture(),'cpu'))
-        assert result['frames']==30 and result['automatic_recovery_seconds'],(result,predictor.windows)
+        assert result['frames']==60 and result['automatic_recovery_seconds'],(result,predictor.windows)
         assert result['uncertain'] and .25 in result['uncertain'],'earlier unknown frames must remain flagged'
         assert len(predictor.windows)>=3 and predictor.resets==len(predictor.windows)
         report=ai.report_data(result,1,False,str(model))
         assert report['automatic_recovery_seconds']==result['automatic_recovery_seconds']
         assert 0<report['recovery_model_calls']<=8 and report['recovery_probes']<=48
-        disabled=tr.spec(clip,0,1.5,W,H,dict(opt,auto_recovery=False),roi)
+        disabled=tr.spec(clip,0,3,W,H,dict(opt,auto_recovery=False),roi)
         assert tr.cache_key(spec)!=tr.cache_key(disabled)
         off,_=sam.analyze(disabled,threading.Event(),preview=False,predictor_factory=lambda s:(PredictorFixture(),TorchFixture(),'cpu'))
         assert not off['automatic_recovery_seconds'] and off['recovery_probes']==0
