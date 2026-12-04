@@ -12,7 +12,7 @@ LIMIT=1000
 QUEUE_LIMIT=300
 
 def key(path):
-    return os.path.normcase(os.path.abspath(os.path.normpath(path)))
+    return os.path.normcase(str(Path(path).resolve()))
 
 def signature(path):
     s=Path(path).stat()
@@ -45,11 +45,11 @@ class Detector:
                     if any(inside(p,x) for x in excluded):continue
                     st=f.stat(follow_symlinks=False);sig=[st.st_size,st.st_mtime_ns]
                     if not sig[0]:continue
-                    k=key(p);old=self.observed.get(k)
+                    resolved=str(p.resolve());k=os.path.normcase(resolved);old=self.observed.get(k)
                     first=old[1] if old and old[0]==sig else now
                     found[k]=(sig,first)
                     if now-first>=self.settle and time.time_ns()-sig[1]>=int(self.settle*1e9):
-                        ready.append({'path':str(p.resolve()),'signature':sig})
+                        ready.append({'path':resolved,'signature':sig})
                 except (OSError,ValueError):continue
         self.observed=found
         return sorted(ready,key=lambda v:v['signature'][1],reverse=True)[:LIMIT]
@@ -77,8 +77,8 @@ def execute(job,renderer=None):
     folder.mkdir(parents=True,exist_ok=True)
     stem=re.sub(r'[<>:"/\\|?*\x00-\x1f]','_',p.stem).strip(' .')[:70] or 'clip'
     token=uuid.uuid4().hex;out=folder/f'WEHAT_{stem}_{token[:12]}.mp4';partial=folder/f'.wehat-{token}.partial.mp4'
+    if out.exists() or partial.exists():raise FileExistsError('Output collision; retry the job.')
     try:
-        if out.exists() or partial.exists():raise FileExistsError('Output collision; retry the job.')
         renderer(c,partial)
         if not partial.is_file() or partial.stat().st_size==0:raise ValueError('Renderer did not produce a video.')
         if signature(p)!=job['signature']:raise ValueError('Recording changed during export; retry once it is finished.')
@@ -160,7 +160,7 @@ class Automation:
     def add_entries(self,items):
         changed=False
         for item in items:
-            k=key(item['path'])
+            k=os.path.normcase(item['path'])
             if self.ignored.get(k)==item['signature']:continue
             self.ignored.pop(k,None)
             if self.clips.get(k)!=item:self.clips[k]=item;changed=True
@@ -195,7 +195,7 @@ class Automation:
     def enqueue(self,cfg,mode='edit',seconds=25):
         if self.folder.get().strip() and inside(channel_presets.export_folder(cfg['folder'],cfg['channel']),self.folder.get().strip()):raise ValueError('Choose an output folder outside the watched replay folder.')
         if len(self.jobs)>=QUEUE_LIMIT:raise ValueError('Queue limit reached. Clear completed jobs first.')
-        item=entry(cfg['source']);job={'id':uuid.uuid4().hex,'config':copy.deepcopy(cfg),'signature':item['signature'],'mode':mode,'seconds':seconds,'status':'Queued','error':'','output':''}
+        item=entry(cfg['source']);cfg=dict(cfg,source=item['path']);job={'id':uuid.uuid4().hex,'config':copy.deepcopy(cfg),'signature':item['signature'],'mode':mode,'seconds':seconds,'status':'Queued','error':'','output':''}
         self.jobs.append(job)
     def add_current(self):
         if self.app.busy:return
