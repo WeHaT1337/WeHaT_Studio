@@ -1,0 +1,59 @@
+name: Verify 1.4.0 development
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/verify-140-dev.yml'
+      - 'development/v1.4.0/**'
+permissions:
+  contents: read
+concurrency:
+  group: verify-140-dev
+  cancel-in-progress: true
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download exact stable release
+        shell: bash
+        run: |
+          mkdir -p baseline
+          gh release download v1.3.3 --pattern WEHAT_Studio_v1.3.3.zip --pattern WEHAT_Studio_v1.3.3.zip.sha256 --dir baseline
+      - name: Assemble isolated development build
+        run: python development/v1.4.0/assemble.py baseline/WEHAT_Studio_v1.3.3.zip devbuild
+      - name: Install local development test dependencies
+        run: python -m pip install "numpy<3" "opencv-python<5" "onnx<2"
+      - name: Windows interface and tracking tests
+        if: runner.os == 'Windows'
+        run: python development/v1.4.0/test140.py devbuild
+      - name: Prepare Linux test tools
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v xvfb-run >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y ffmpeg xvfb xauth
+          fi
+      - name: Actual FFmpeg tracking and rendering tests
+        if: runner.os == 'Linux'
+        run: xvfb-run -a python development/v1.4.0/test140.py devbuild
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: wehat-140-development
+          path: devbuild
+          if-no-files-found: error
+          retention-days: 7
