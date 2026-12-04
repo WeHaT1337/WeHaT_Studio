@@ -1,0 +1,33 @@
+name: Publish v1.2.5
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-125.yml'
+permissions:
+  contents: write
+concurrency:
+  group: publish-125
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download baseline
+        run: |
+          mkdir -p baseline dist
+          gh release download v1.2.4 --pattern WEHAT_Studio_v1.2.4.zip --pattern WEHAT_Studio_v1.2.4.zip.sha256 --dir baseline
+      - name: Reproduce reviewed package
+        run: python3 release/build_125.py baseline/WEHAT_Studio_v1.2.4.zip dist
+      - name: Publish stable release
+        run: |
+          if gh release view v1.2.5 >/dev/null 2>&1; then
+            echo "Version v1.2.5 already exists. Refusing to overwrite."
+            exit 0
+          fi
+          gh release create v1.2.5 dist/WEHAT_Studio_v1.2.5.zip dist/WEHAT_Studio_v1.2.5.zip.sha256 --target "$GITHUB_SHA" --title "WEHAT Studio v1.2.5" --notes "New: automatic post-update What's New window, offline changelog, and Settings tabs for Appearance, Updates, Changelog and About. Existing rendering engine, projects and preferences unchanged." --latest
