@@ -6,6 +6,7 @@ from pathlib import Path
 import tracking140 as tr
 
 MODE='SAM 2.1 (box)'
+AUTO_MODE='SAM 2.1 + detector'
 CONFIGS={
     'sam2.1_hiera_tiny.pt':'configs/sam2.1/sam2.1_hiera_t.yaml',
     'sam2.1_hiera_small.pt':'configs/sam2.1/sam2.1_hiera_s.yaml',
@@ -17,7 +18,10 @@ def signature(options):
     if p.name not in CONFIGS or not p.is_file():raise ValueError('Choose an official local SAM 2.1 tiny or small checkpoint (.pt).')
     st=p.stat()
     if not 0<st.st_size<=512*1024*1024:raise ValueError('Invalid SAM checkpoint size.')
-    return [str(p),st.st_size,st.st_mtime_ns]
+    sig=[str(p),st.st_size,st.st_mtime_ns]
+    if options['mode']==AUTO_MODE:
+        sig.append(tr.model_signature(dict(options,mode='AI model',model=options['detector_model'])))
+    return sig
 
 def runtime(s):
     try:
@@ -103,8 +107,13 @@ def analyze(s,cancel,progress=lambda _:None,preview=True,predictor_factory=runti
     Each correction starts a new conditioning window. Uncertain frames cannot be applied.
     """
     tr.verify(s);cv,np=tr.libraries();w,h=s['w'],s['h'];duration=s['end']-s['start']
-    count=max(1,math.ceil(duration*tr.RATE));opts=s['options'];roi=tr.box_pixels(s['roi'],w,h)
-    anchors={i:tr.box_pixels(box,w,h) for i,box in s['anchors']};anchors[0]=roi
+    count=max(1,math.ceil(duration*tr.RATE));opts=s['options'];roi=tr.box_pixels(s['roi'],w,h) if s['roi'] else None
+    anchors={i:tr.box_pixels(box,w,h) for i,box in s['anchors']}
+    if roi:anchors[0]=roi
+    detector=None
+    if opts['mode']==AUTO_MODE and not roi:
+        detector=tr.Detector(dict(s,options=dict(opts,mode='AI model',model=opts['detector_model']),model_signature=s['model_signature'][3]))
+    elif roi is None:raise ValueError('Select a subject box first.')
     if cancel.is_set():raise tr.Cancelled()
     predictor,torch,device=predictor_factory(s)
     guard=Guard(w,h,opts['sensitivity']);boxes=[];uncertain=[];reasons={};confidence=[];corrected=[];last_mask=None;last_image=None
@@ -167,6 +176,8 @@ def analyze(s,cancel,progress=lambda _:None,preview=True,predictor_factory=runti
         for i,raw in enumerate(tr.frames(s,cancel)):
             if i>=count:break
             check();image=np.frombuffer(raw,np.uint8).reshape(h,w,3).copy()
+            if i==0 and detector:
+                roi=tr.select_detection(detector.detect(image),w,h);anchors[0]=roi;last_box=roi
             if batch and (len(batch)>=WINDOW or i in anchors):
                 process(batch,index);batch=[]
             if not batch:index=i
@@ -175,7 +186,7 @@ def analyze(s,cancel,progress=lambda _:None,preview=True,predictor_factory=runti
         if len(boxes)<max(1,math.floor(duration*tr.RATE)-1):raise ValueError('Recording ended before the selected trim.')
         points,zoom,framing=tr.camera_path(boxes,w,h,opts,duration)
         for t in framing:reasons.setdefault(str(t),'subject does not fit crop')
-        result={'key':tr.cache_key(s),'points':points,'frames':len(boxes),'uncertain':sorted(set(uncertain+framing)),'lost':bool(uncertain),'zoom':zoom,'duration':duration,'boxes':[list(b) for b in boxes],'confidence':confidence,'corrected':corrected,'backend':'SAM 2.1 '+device.upper(),'selection':MODE,'failure_reasons':reasons}
+        result={'key':tr.cache_key(s),'points':points,'frames':len(boxes),'uncertain':sorted(set(uncertain+framing)),'lost':bool(uncertain),'zoom':zoom,'duration':duration,'boxes':[list(b) for b in boxes],'confidence':confidence,'corrected':corrected,'backend':'SAM 2.1 '+device.upper()+(' / '+detector.backend if detector else ''),'selection':opts['mode'],'failure_reasons':reasons}
         raw=tr.make_preview(s,points,zoom,len(boxes),cancel,progress) if preview else b''
         tr.verify(s);progress(100);return result,raw
     finally:
