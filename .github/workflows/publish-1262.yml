@@ -1,0 +1,33 @@
+name: Publish v1.2.6.2
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-1262.yml'
+permissions:
+  contents: write
+concurrency:
+  group: publish-1262
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download verified baseline
+        run: |
+          mkdir -p baseline dist
+          gh release download v1.2.6.1 --pattern WEHAT_Studio_v1.2.6.1.zip --pattern WEHAT_Studio_v1.2.6.1.zip.sha256 --dir baseline
+      - name: Build and verify reviewed package
+        run: python3 release/build1262.py baseline/WEHAT_Studio_v1.2.6.1.zip dist
+      - name: Publish stable release
+        run: |
+          if gh release view v1.2.6.2 >/dev/null 2>&1; then
+            echo "Version v1.2.6.2 already exists. Refusing to overwrite."
+            exit 0
+          fi
+          gh release create v1.2.6.2 dist/WEHAT_Studio_v1.2.6.2.zip dist/WEHAT_Studio_v1.2.6.2.zip.sha256 --target "$GITHUB_SHA" --title "WEHAT Studio v1.2.6.2 — Smooth sliders" --notes "Smooth continuous font slider movement with whole-point size selection and resize on release. Antialiased Studio+ slider thumbs, switches and rounded control edges. Fix crop and focus slider rounding feedback. No new dependencies; rendering engine unchanged." --latest
