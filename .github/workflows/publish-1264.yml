@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/publish-1264.yml'
+      - 'release/build1264.py'
+      - 'release/resize_patch.py'
 permissions:
   contents: write
 concurrency:
