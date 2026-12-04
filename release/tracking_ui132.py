@@ -32,7 +32,7 @@ class Tracking:
         a=self.app;self.channel_name=self.channel();opts=self.options(self.channel_name)
         try:self.seed=self.live_spec(opts)
         except (OSError,ValueError) as e:a.status.set(str(e));return
-        self.roi=None;self.result=None;self.raw=None;self.result_spec=None;self.index=0;self.preview_job=None;self.events=queue.Queue();self.running=False
+        self.seed_ready=False;self.roi=None;self.result=None;self.raw=None;self.result_spec=None;self.index=0;self.preview_job=None;self.events=queue.Queue();self.running=False
         top=self.window=tk.Toplevel(a);top.title('Smart Tracking — experimental');top.transient(a);top.protocol('WM_DELETE_WINDOW',self.close)
         top.geometry(f'{min(820,a.winfo_screenwidth()-60)}x{min(740,a.winfo_screenheight()-90)}');top.minsize(480,380)
         body=ttk.Frame(top,padding=12);body.pack(fill='both',expand=True)
@@ -47,14 +47,14 @@ class Tracking:
         ttk.Label(panel,text='Drag a tight rectangle around a distinctive, textured part of your character. Analysis is local, with no recognition model or cloud service.',wraplength=460).pack(anchor='w',pady=6)
         self.canvas=tk.Canvas(panel,width=self.seed['w'],height=self.seed['h'],highlightthickness=0,bg='#181818');self.canvas.pack(pady=5)
         self.canvas.bind('<ButtonPress-1>',self.press);self.canvas.bind('<B1-Motion>',self.drag);self.canvas.bind('<ButtonRelease-1>',self.release)
-        self.variables={}
+        self.variables={};self.option_widgets=[]
         for label,key,vals in [('Camera smoothing','smoothing',[0,25,50,65,80,95]),('Tracking sensitivity','sensitivity',[0,25,50,60,75,100]),('Tracking zoom','zoom',[1,1.1,1.2,1.5,2,2.5])]:
             row=ttk.Frame(panel);row.pack(fill='x',pady=3);ttk.Label(row,text=label).pack(side='left')
             v=tk.StringVar(master=top,value=str(opts[key]));self.variables[key]=v
-            box=ttk.Combobox(row,textvariable=v,values=vals,width=6,state='readonly');box.pack(side='right');box.bind('<<ComboboxSelected>>',lambda e:self.invalidate())
+            box=ttk.Combobox(row,textvariable=v,values=vals,width=6,state='readonly');box.pack(side='right');self.option_widgets.append(box);box.bind('<<ComboboxSelected>>',lambda e:self.invalidate())
         self.use_cache=tk.BooleanVar(master=top,value=opts['cache'])
-        ttk.Checkbutton(panel,text='Reuse matching local analysis cache',variable=self.use_cache,command=self.invalidate).pack(anchor='w',pady=4)
-        ttk.Button(panel,text='Remember settings for '+(self.channel_name or 'no channel'),command=self.save_options).pack(anchor='w',pady=4)
+        check=ttk.Checkbutton(panel,text='Reuse matching local analysis cache',variable=self.use_cache,command=self.invalidate);check.pack(anchor='w',pady=4);self.option_widgets.append(check)
+        remember=ttk.Button(panel,text='Remember settings for '+(self.channel_name or 'no channel'),command=self.save_options);remember.pack(anchor='w',pady=4);self.option_widgets.append(remember)
         self.progress=ttk.Progressbar(panel,maximum=100);self.progress.pack(fill='x',pady=5)
         self.status=tk.StringVar(master=top,value='Loading first frame…');ttk.Label(panel,textvariable=self.status,wraplength=460).pack(anchor='w',pady=5)
         self.preview=tk.Label(panel,bg=studio_theme.palette(a)['bg'],text='Tracking preview appears after analysis.',fg=studio_theme.palette(a)['fg'],font=a.ui_font);self.preview.pack(pady=6)
@@ -70,13 +70,15 @@ class Tracking:
         try:self.remember(self.channel_name,self.current_options());self.status.set('Tracking preferences saved for '+(self.channel_name or 'no channel')+'.')
         except OSError as e:self.status.set(str(e))
     def invalidate(self):
+        if self.preview_job:
+            self.window.after_cancel(self.preview_job);self.preview_job=None
         self.result=None;self.raw=None;self.result_spec=None;self.apply_btn.configure(state='disabled');self.preview_status.set('')
         self.preview.configure(image='',text='Analyze to update the tracking preview.')
         if self.roi and not self.running:self.analyze_btn.configure(state='normal')
     def coords(self,e):
         return max(0,min(self.seed['w'],e.x)),max(0,min(self.seed['h'],e.y))
     def press(self,e):
-        if self.running:return
+        if self.running or not self.seed_ready:return
         self.anchor=self.coords(e);self.canvas.delete('selection');self.canvas.create_rectangle(*self.anchor,*self.anchor,outline='#ec4c89',width=2,tags='selection')
     def drag(self,e):
         if not self.running and hasattr(self,'anchor'):self.canvas.coords('selection',*self.anchor,*self.coords(e))
@@ -87,6 +89,7 @@ class Tracking:
         w,h=self.seed['w'],self.seed['h'];self.roi=[min(x,a)/w,min(y,b)/h,max(x,a)/w,max(y,b)/h];self.invalidate();self.status.set('Subject selected. Analyze clip to generate the preview.')
     def run(self,kind,fn):
         self.cancel=threading.Event();cancel=self.cancel;events=self.events;self.running=True
+        for w in self.option_widgets:w.state(['disabled'])
         self.cancel_btn.configure(state='normal');self.analyze_btn.configure(state='disabled');self.apply_btn.configure(state='disabled')
         def work():
             try:events.put(('done',kind,fn(cancel)))
@@ -121,16 +124,18 @@ class Tracking:
             while True:
                 event,kind,data=self.events.get_nowait()
                 if event=='progress':self.progress.configure(value=data);continue
-                self.running=False;self.cancel_btn.configure(state='disabled')
+                self.running=False
+                for w in self.option_widgets:w.state(['!disabled'])
+                self.cancel_btn.configure(state='disabled')
                 if self.roi:self.analyze_btn.configure(state='normal')
                 if event=='cancel':self.status.set('Cancelled. No changes applied.')
                 elif event=='error':self.status.set(data)
                 elif kind=='seed':
-                    self.seed_image=tk.PhotoImage(master=self.window,data=f"P6\n{self.seed['w']} {self.seed['h']}\n255\n".encode()+data,format='PPM');self.canvas.create_image(0,0,image=self.seed_image,anchor='nw');self.status.set('Drag a subject box on the frame.')
+                    self.seed_ready=True;self.seed_image=tk.PhotoImage(master=self.window,data=f"P6\n{self.seed['w']} {self.seed['h']}\n255\n".encode()+data,format='PPM');self.canvas.create_image(0,0,image=self.seed_image,anchor='nw');self.status.set('Drag a subject box on the frame.')
                 else:
                     self.result,self.raw,cached=data;self.progress.configure(value=100);self.index=0
                     uncertain=self.result['uncertain'];suffix=' (cached)' if cached else ''
-                    if uncertain:self.status.set(f"Tracking uncertain at {uncertain[0]:.1f}s; {len(uncertain)} uncertain samples. Camera held on uncertain frames. Select a different subject or use manual focus. Preview only."+suffix)
+                    if uncertain:self.status.set(f"Tracking uncertain at {uncertain[0]:.1f}s; {len(uncertain)} uncertain samples. Subject estimate held on uncertain frames. Select a different subject or use manual focus. Preview only."+suffix)
                     else:self.status.set('Tracking preview ready. Review before applying.'+suffix);self.apply_btn.configure(state='normal')
                     self.play()
         except queue.Empty:pass
@@ -140,19 +145,20 @@ class Tracking:
         n=self.result['frames'];i=self.index%n;size=tracker.PW*tracker.PH*3
         self.photo=tk.PhotoImage(master=self.window,data=f'P6\n{tracker.PW} {tracker.PH}\n255\n'.encode()+self.raw[i*size:(i+1)*size],format='PPM').zoom(2)
         self.preview.configure(image=self.photo,text='')
-        self.preview_status.set(f"{i/tracker.RATE:.1f} / {self.result['duration']:.1f}s • "+('Uncertain — camera held' if round(i/tracker.RATE,3) in self.result['uncertain'] else 'Tracking preview')+' • silent, before effects')
+        self.preview_status.set(f"{i/tracker.RATE:.1f} / {self.result['duration']:.1f}s • "+('Uncertain — subject estimate held' if round(i/tracker.RATE,3) in self.result['uncertain'] else 'Tracking preview')+' • silent, before effects')
         self.index+=1;self.preview_job=self.window.after(1000//tracker.RATE,self.play)
     def apply(self):
-        if not self.result or self.result['uncertain'] or self.running or self.app.busy:return
+        if not self.result or not self.result_spec or self.result['uncertain'] or self.running or self.app.busy:return
         a=self.app;s=self.result_spec
         try:
             if self.live_spec(s['options'],s['roi'])!=s:raise ValueError('Clip or trim changed. Analyze again.')
+            if self.current_options()!=s['options'] or self.roi!=s['roi']:raise ValueError('Tracking settings changed. Analyze again.')
             points=self.result['points'];c=a.config_data()
             c.update(zoom_on=True,zoom_start='0',zoom_end=str(self.result['duration']),zoom_factor=str(self.result['zoom']),zoom_x=str(points[0][1]),zoom_y=str(points[0][2]),zoom_x_end=str(points[-1][1]),zoom_y_end=str(points[-1][2]),focus_points=points[1:-1])
             from shorts_engine import plan
             plan(c,a.meta)
             if not ui_polish.confirm(a,'Apply tracking path','Replace the current zoom region and focus keyframes with this full-trim camera path? Other edits are retained.',action='Apply'):return
-            a.restore(c);a.record_history();a.status.set('Tracking path applied. Preview the actual edit before export.');self.close()
+            a.record_history();a.restore(c);a.record_history();a.status.set('Tracking path applied. Preview the actual edit before export.');self.close()
         except (OSError,ValueError) as e:self.status.set(str(e))
     def close(self):
         self.cancel.set()
@@ -160,7 +166,7 @@ class Tracking:
             if self.preview_job:
                 try:self.window.after_cancel(self.preview_job)
                 except tk.TclError:pass
-            self.window.destroy();self.window=None
+            self.window.destroy();self.window=None;self.preview_job=None
         self.raw=None
     def clear_cache(self):
         if self.thread and self.thread.is_alive():self.app.status.set('Finish or cancel tracking analysis first.');return
