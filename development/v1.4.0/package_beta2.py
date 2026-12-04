@@ -48,6 +48,7 @@ def build(source,stage,out):
         inference_items=prefix_frames+items
 '''+s[b:]
         s=replace(s,'mask=last_mask)','mask=trusted_mask)')
+        s=replace(s,'        if box is None:\n            t=round(len(boxes)/tr.RATE,3);','        if box is None:\n            if manual:guard.blocked=True;trusted_mask=None;trusted_image=None;gap=[]\n            t=round(len(boxes)/tr.RATE,3);')
         s=replace(s,"'failure_reasons':reasons}","'failure_reasons':reasons,'adapted_seconds':[round(i/tr.RATE,3) for i in guard.adapted],'recovered_seconds':[round(i/tr.RATE,3) for i in guard.recovered],'analysis_resolution':[w,h],'memory_window':WINDOW}")
         # A rejected initial/correction prompt must not poison the trusted anchor.
         s=replace(s,"box=None;reason='mask does not match the selected box';guard.blocked=True","box=None;reason='mask does not match the selected box';guard.blocked=True;trusted_mask=None;trusted_image=None;gap=[]")
@@ -90,7 +91,7 @@ def _install_locked(kind,cancel,emit):
         s=replace(s,"import time\n","import time\nimport traceback\n")
         s=replace(s,"try:self.preferences=json.loads((self.root/'tracking-preferences.json').read_text(encoding='utf-8'))","try:self.preferences=json.loads((self.root.parent/'WEHAT Studio Beta 1'/'tracking-v140-preferences.json').read_text(encoding='utf-8'))")
         s=replace(s,"'Smart Tracking — Beta 1'","'Smart Tracking — Beta 2'")
-        s=replace(s,"top.geometry(f'{min(820,a.winfo_screenwidth()-60)}x{min(740,a.winfo_screenheight()-90)}');top.minsize(480,380)","top.geometry(f'{min(1320,a.winfo_screenwidth()-60)}x{min(860,a.winfo_screenheight()-90)}');top.minsize(min(900,a.winfo_screenwidth()-60),min(600,a.winfo_screenheight()-90))")
+        s=replace(s,"top.geometry(f'{min(820,a.winfo_screenwidth()-60)}x{min(740,a.winfo_screenheight()-90)}');top.minsize(480,380)","top.geometry(f'{min(1320,a.winfo_screenwidth()-60)}x{min(860,a.winfo_screenheight()-90)}');top.minsize(min(1040,a.winfo_screenwidth()-60),min(600,a.winfo_screenheight()-90))")
         s=replace(s,"        scroll=tk.Canvas(body,highlightthickness=0,bg=studio_theme.palette(a)['bg']);scroll.pack(side='left',fill='both',expand=True)\n        sb=ttk.Scrollbar(body,command=scroll.yview);sb.pack(side='right',fill='y');scroll.configure(yscrollcommand=sb.set)","""        statusbar=ttk.Frame(body);statusbar.pack(side='bottom',fill='x',pady=6)
         self.progress=ttk.Progressbar(statusbar,maximum=100);self.progress.pack(fill='x',pady=3)
         self.status=tk.StringVar(master=top,value='Loading first frame…')
@@ -107,7 +108,7 @@ def _install_locked(kind,cancel,emit):
         scroll=tk.Canvas(left,highlightthickness=0,bg=studio_theme.palette(a)['bg']);scroll.pack(side='left',fill='both',expand=True)
         sb=ttk.Scrollbar(left,command=scroll.yview);sb.pack(side='right',fill='y');scroll.configure(yscrollcommand=sb.set)""")
         s=replace(s,"        ttk.Label(panel,text='Automatic visual suggests a textured central region, not a recognized character. AI model uses a trusted local ONNX detector. SAM 2.1 follows a selected object using video memory; hybrid mode initializes it with your local recognition detector. Click to track uses template matching. All paths require review.',wraplength=460).pack(anchor='w',pady=6)","        ttk.Label(panel,text='For SAM box mode, draw a rectangle around your character. Hybrid mode needs a compatible local ONNX detector. Review all camera paths.',wraplength=560).pack(anchor='w',pady=5)")
-        s=replace(s,"        self.canvas=tk.Canvas(panel,width=self.seed['w'],height=self.seed['h'],highlightthickness=0,bg='#181818');self.canvas.pack(pady=5)","        self.dw=min(640,self.seed['w'],max(240,a.winfo_screenwidth()-430));self.dh=max(1,round(self.seed['h']*self.dw/self.seed['w']))\n        self.canvas=tk.Canvas(panel,width=self.dw,height=self.dh,highlightthickness=0,bg='#181818');self.canvas.pack(pady=5)")
+        s=replace(s,"        self.canvas=tk.Canvas(panel,width=self.seed['w'],height=self.seed['h'],highlightthickness=0,bg='#181818');self.canvas.pack(pady=5)","        self.dw=min(640,self.seed['w'],max(240,min(1040,a.winfo_screenwidth()-60)-365));self.dh=max(1,round(self.seed['h']*self.dw/self.seed['w']))\n        self.canvas=tk.Canvas(panel,width=self.dw,height=self.dh,highlightthickness=0,bg='#181818');self.canvas.pack(pady=5)")
         a=s.index("        self.progress=ttk.Progressbar(panel,maximum=100);");b=s.index("        self.analyze_btn=",a)
         s=s[:a]+s[b:]
         s=replace(s,"        return max(0,min(self.seed['w'],e.x)),max(0,min(self.seed['h'],e.y))","        return max(0,min(self.dw,e.x)),max(0,min(self.dh,e.y))")
@@ -120,6 +121,7 @@ def _install_locked(kind,cancel,emit):
         s=replace(s,"        if not self.raw or not self.result or not self.window:return","        if not self.raw or not self.result or not self.window or self.paused:return")
         s=replace(s,"        self.photo=tk.PhotoImage(master=self.window,data=f'P6\\n{tracker.PW} {tracker.PH}\\n255\\n'.encode()+self.raw[i*size:(i+1)*size],format='PPM').zoom(2)","        cv,np=tracker.libraries();frame=np.frombuffer(self.raw[i*size:(i+1)*size],np.uint8).reshape(tracker.PH,tracker.PW,3);frame=cv.resize(frame,(270,480),interpolation=cv.INTER_LINEAR)\n        self.photo=tk.PhotoImage(master=self.window,data=b'P6\\n270 480\\n255\\n'+frame.tobytes(),format='PPM')")
         s=replace(s,"self.preview.configure(image=self.photo,text='')","self.preview.configure(image=self.photo,text='',width=270,height=480)")
+        s=replace(s,"self.preview.configure(image='',text='Analyze to update the tracking preview.')","self.preview.configure(image='',text='Analyze to update the tracking preview.',width=24,height=0)")
         s=replace(s,"    def apply(self):","""    def toggle_preview(self):
         if not self.result:return
         self.paused=not self.paused
