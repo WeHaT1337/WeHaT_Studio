@@ -16,7 +16,7 @@ def patch_ui(s):
     s=replace(s,'self.seed_ready=False;self.roi=None;','self.frame_index=0;self.anchors={};self.seed_ready=False;self.roi=None;')
     s=replace(s,"'Smart Tracking — experimental'","'Smart Tracking — 1.4.0 development'")
     s=replace(s,"text='Select a subject in the first trimmed frame'","text='Choose automatic tracking or select a subject'")
-    s=replace(s,"text='Drag a tight rectangle around a distinctive, textured part of your character. Analysis is local, with no recognition model or cloud service.'","text='Automatic visual suggests a textured central region, not a recognized character. AI model uses a trusted local ONNX detector. Click to track selects a subject manually. All paths require review.'")
+    s=replace(s,"text='Drag a tight rectangle around a distinctive, textured part of your character. Analysis is local, with no recognition model or cloud service.'","text='Automatic visual suggests a textured central region, not a recognized character. AI model uses a trusted local ONNX detector. SAM 2.1 follows a selected object using video memory. Click to track uses template matching. All paths require review.'")
     s=replace(s,"self.variables={};self.option_widgets=[]","""self.variables={};self.option_widgets=[]
         row=ttk.Frame(panel);row.pack(fill='x',pady=4)
         ttk.Label(row,text='Tracking mode').pack(side='left')
@@ -28,16 +28,16 @@ def patch_ui(s):
         model_name=tk.StringVar(master=top,value=Path(opts['model']).name or 'None selected')
         ttk.Label(row,textvariable=model_name,wraplength=180).pack(side='left',padx=5)
         def model():
-            p=filedialog.askopenfilename(parent=top,filetypes=[('ONNX detection model','*.onnx')])
+            p=filedialog.askopenfilename(parent=top,filetypes=[('Local ONNX / SAM model','*.onnx *.pt')])
             if p:self.variables['model'].set(p);model_name.set(Path(p).name);self.invalidate()
-        choose=ttk.Button(row,text='Choose ONNX',command=model);choose.pack(side='right');self.option_widgets.append(choose)
+        choose=ttk.Button(row,text='Choose model',command=model);choose.pack(side='right');self.option_widgets.append(choose)
         row=ttk.Frame(panel);row.pack(fill='x',pady=4)
         ttk.Label(row,text='Model class index (−1 = any)').pack(side='left')
         v=tk.StringVar(master=top,value=str(opts['class_id']));self.variables['class_id']=v
         ent=ttk.Entry(row,textvariable=v,width=6);ent.pack(side='right');self.option_widgets.append(ent);v.trace_add('write',lambda *_:self.invalidate())
         self.gpu=tk.BooleanVar(master=top,value=opts['gpu'])
         check=ttk.Checkbutton(panel,text='Prefer supported GPU tracking/inference',variable=self.gpu,command=self.invalidate);check.pack(anchor='w',pady=4);self.option_widgets.append(check)
-        ttk.Label(panel,text='AI model format: raw YOLO detection, RGB float 1×3×640×640 input, output [1,4+classes,N], without NMS. No pretrained model is included. GPU needs a supported CUDA backend.',wraplength=460).pack(anchor='w',pady=4)
+        ttk.Label(panel,text='AI model format: raw YOLO detection, RGB float 1×3×640×640 input, output [1,4+classes,N], without NMS. SAM 2.1: official tiny/small .pt checkpoint, installed SAM/PyTorch, select initial box. No pretrained model is included. GPU needs a supported CUDA backend.',wraplength=460).pack(anchor='w',pady=4)
         row=ttk.Frame(panel);row.pack(fill='x',pady=4)
         ttk.Label(row,text='Correction time (trimmed sec)').pack(side='left')
         self.seek_var=tk.StringVar(master=top,value='0')
@@ -51,7 +51,7 @@ def patch_ui(s):
     s=replace(s,"        if self.roi and not self.running:self.analyze_btn.configure(state='normal')","        self.ready()")
     s=replace(s,"    def coords(self,e):","""    def ready(self):
         if not hasattr(self,'analyze_btn'):return
-        ok=self.seed_ready and not self.running and (self.roi or self.variables['mode'].get()!='Click to track')
+        ok=self.seed_ready and not self.running and (self.roi or self.variables['mode'].get() not in ('Click to track','SAM 2.1 (box)'))
         self.analyze_btn.configure(state='normal' if ok else 'disabled')
     def load_correction(self):
         if self.running:return
@@ -74,12 +74,14 @@ def patch_ui(s):
     def coords(self,e):""")
     s=replace(s,"if abs(x-a)<8 or abs(y-b)<8:self.status.set('Drag a box at least 8 × 8 pixels.');self.roi=None;self.analyze_btn.configure(state='disabled');self.invalidate();return","if abs(x-a)<8 or abs(y-b)<8:self.status.set('Drag a box at least 8 × 8 pixels.');return")
     s=replace(s,"w,h=self.seed['w'],self.seed['h'];self.roi=[min(x,a)/w,min(y,b)/h,max(x,a)/w,max(y,b)/h];self.invalidate();self.status.set('Subject selected. Analyze clip to generate the preview.')","""w,h=self.seed['w'],self.seed['h'];box=[min(x,a)/w,min(y,b)/h,max(x,a)/w,max(y,b)/h]
-        if self.frame_index==0:self.roi=box;self.variables['mode'].set('Click to track')
+        if self.frame_index==0:
+            self.roi=box
+            if self.variables['mode'].get()!='SAM 2.1 (box)':self.variables['mode'].set('Click to track')
         else:
             if len(self.anchors)>=20 and self.frame_index not in self.anchors:self.status.set('Maximum 20 manual corrections.');return
             self.anchors[self.frame_index]=box
         self.anchor_count.set(f'{len(self.anchors)} manual corrections');self.invalidate();self.status.set('Selection saved. Analyze again to review the path.')""")
-    s=replace(s,"if self.running or not self.roi:return","if self.running or not self.seed_ready or (not self.roi and self.variables['mode'].get()=='Click to track'):return")
+    s=replace(s,"if self.running or not self.roi:return","if self.running or not self.seed_ready or (not self.roi and self.variables['mode'].get() in ('Click to track','SAM 2.1 (box)')):return")
     s=replace(s,'s=self.live_spec(self.current_options(),self.roi)','s=self.live_spec(self.current_options(),self.roi,sorted(self.anchors.items()))')
     s=replace(s,'tracker.verify_source(s)','tracker.verify(s)')
     s=replace(s,"                if self.roi:self.analyze_btn.configure(state='normal')","                self.ready()")
@@ -105,7 +107,7 @@ def assemble(source,output):
         m=json.loads(raw);assert m['version']=='1.3.3'
         assert set(z.namelist())==set(m['files'])|{'package_manifest.json'}
         d={n:z.read(n) for n in m['files']};assert all(sha(d[n])==h for n,h in m['files'].items())
-    for name in ('tracking140.py','camera140.py'):
+    for name in ('tracking140.py','camera140.py','sam140.py')
         d[name]=(HERE/name).read_text(encoding='utf-8').encode()
     d['tracking_ui140.py']=patch_ui(d['tracking_ui132.py'].decode()).encode()
     s=d['studio.py'].decode()
