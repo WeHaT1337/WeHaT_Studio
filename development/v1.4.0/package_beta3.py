@@ -80,7 +80,7 @@ def build(source,stage,out):
             reason=('missing or empty mask' if pixels==0 else 'implausible mask geometry')
             mask_diagnostics[str(sample)]=pixels
         if box is not None and (box[0]<=2 or box[1]<=2 or box[0]+box[2]>=w-2 or box[1]+box[3]>=h-2):partial.append(sample)""")
-        s=s.replace(s,'len(gap)<=MAX_GAP','len(gap)<=guard.max_gap')
+        s=replace(s,'len(gap)<=MAX_GAP','len(gap)<=guard.max_gap')
         s=replace(s,'len(gap)>MAX_GAP','len(gap)>guard.max_gap')
         s=replace(s,"        manual=base in anchors\n","""        manual=base in anchors
         # A later explicit correction provides the second trusted endpoint.
