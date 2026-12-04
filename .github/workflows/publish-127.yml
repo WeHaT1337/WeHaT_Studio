@@ -1,0 +1,47 @@
+name: Publish v1.2.7
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-127.yml'
+      - 'release/build127.py'
+      - 'release/test127.py'
+      - 'development/v1.2.7/**'
+permissions:
+  contents: write
+concurrency:
+  group: publish-127
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download verified baseline
+        shell: bash
+        run: |
+          mkdir -p baseline dist
+          gh release download v1.2.6.6 --pattern WEHAT_Studio_v1.2.6.6.zip --pattern WEHAT_Studio_v1.2.6.6.zip.sha256 --dir baseline
+      - name: Build and verify reviewed sources
+        run: python release/build127.py baseline/WEHAT_Studio_v1.2.6.6.zip dist
+      - name: Windows GUI, file drop and updater regression tests
+        shell: pwsh
+        run: |
+          python -m zipfile -e dist/WEHAT_Studio_v1.2.7.zip smoke
+          python release/test127.py smoke baseline/WEHAT_Studio_v1.2.6.6.zip dist/WEHAT_Studio_v1.2.7.zip
+      - name: Publish stable release
+        shell: bash
+        run: |
+          if gh release view v1.2.7 >/dev/null 2>&1; then
+            echo "Version v1.2.7 already exists. Refusing to overwrite."
+            exit 0
+          fi
+          gh release create v1.2.7 dist/WEHAT_Studio_v1.2.7.zip dist/WEHAT_Studio_v1.2.7.zip.sha256 --target "$GITHUB_SHA" --title "WEHAT Studio v1.2.7 — Editing workflow and visual polish" --notes "New icon toolbar and Settings cog, rounded Studio+ channel field, local autosave and recovery, keyboard shortcuts, smooth timeline scrubbing, built-in silent draft playback (external player for audio), native Windows video-file drag and drop, caption font/size/colour/position, three synthesized sound effects, slow-motion boundary buttons, and corrected slider position. No new runtime dependencies; full export stays 1080 x 1920 at 60 FPS." --latest
