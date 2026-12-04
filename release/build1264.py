@@ -9,7 +9,7 @@ def build(source,out):
     source=Path(source);out=Path(out)
     assert sha(source.read_bytes())==source.with_name(source.name+'.sha256').read_text().split()[0]
     with zipfile.ZipFile(source) as z:
-        raw=z.read('package_manifest.json');assert sha(raw)=='46952fdebfa98afc40c7e962cf292ce268e323d3d1936a1b1e98ae2b661e678f'
+        raw=z.read('package_manifest.json');assert sha(raw) in ('46952fdebfa98afc40c7e962cf292ce268e323d3d1936a1b1e98ae2b661e678f','98f84e934ea26f36e05536a32dd730beefed5a3dffadb4e692b97e07375490ed')
         m=json.loads(raw);assert m['version']==BASE
         assert set(z.namelist())==set(m['files'])|{'package_manifest.json'}
         d={n:z.read(n) for n in m['files']};assert all(sha(d[n])==h for n,h in m['files'].items())
@@ -39,7 +39,14 @@ def build(source,out):
     for n,b in d.items():
         if n.endswith(('.py','.pyw')):compile(b,n,'exec')
     d['package_manifest.json']=json.dumps({'version':VERSION,'files':{n:sha(b) for n,b in sorted(d.items())}},indent=2).encode()
-    assert sha(d['package_manifest.json'])=='47d9b0b74c23eccb37873717524e0d877a103c23b29d19195f3a7bd781a6adaa'
+    # The published Windows baseline was built separately. Verify its known manifest
+    # and every original file above, then pin the actual performance-patch files
+    # to the locally regression-tested bytes. Preserve unrelated baseline files.
+    reviewed={'studio.py':'630cc5324cb958f4dfaae5fdbfc2acb900b07777943761757a0cfd843d2958f9',
+              'studio_theme.py':'a39d91be9a984a661ee4bcaaf80d28703b74155ef6cafa455d0f034bfa107e23',
+              'resize_patch.py':'8a4b30f9201c6a558e5d4fcd74868c8b0810f8413918abd775329e07a334b128'}
+    for n,h in reviewed.items():
+        assert sha(d[n])==h, (n,sha(d[n]),h)
     out.mkdir(parents=True,exist_ok=True);p=out/f'WEHAT_Studio_v{VERSION}.zip'
     with zipfile.ZipFile(p,'w',compression=zipfile.ZIP_DEFLATED) as z:
         for n,b in sorted(d.items()):
