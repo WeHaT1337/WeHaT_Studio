@@ -15,7 +15,7 @@ def wait(a,condition,timeout=25):
     a.update()
 def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 with tempfile.TemporaryDirectory() as td:
-    p=pathlib.Path(td);watch=p/'replays';watch.mkdir();out=p/'exports';out.mkdir()
+    p=pathlib.Path(td).resolve();watch=p/'replays';watch.mkdir();out=p/'exports';out.mkdir()
     first=watch/'Replay 1.mp4';second=watch/'Replay 2.mkv'
     try:engine.executable('ffmpeg');engine.executable('ffprobe');real=True
     except RuntimeError:real=False;studio.executable=lambda _:True
