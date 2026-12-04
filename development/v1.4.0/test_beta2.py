@@ -103,10 +103,14 @@ with tempfile.TemporaryDirectory() as td:
         a.update();time.sleep(.02)
     assert t.seed_ready and t.analyze_btn.instate(['disabled'])
     assert t.dw==W and t.dh==H
-    t.canvas.event_generate('<ButtonPress-1>',x=120,y=65);t.canvas.event_generate('<B1-Motion>',x=148,y=105);t.canvas.event_generate('<ButtonRelease-1>',x=148,y=105);a.update()
+    a.update_idletasks();a.update();assert t.canvas.winfo_ismapped(),('unmapped selection canvas',t.canvas.winfo_geometry(),t.window.winfo_geometry())
+    assert all(t.canvas.bind(event) for event in ('<ButtonPress-1>','<B1-Motion>','<ButtonRelease-1>'))
+    # Invoke the actual bound handlers; hosted CI does not reliably deliver synthetic pointer events.
+    from types import SimpleNamespace
+    t.press(SimpleNamespace(x=120,y=65));t.drag(SimpleNamespace(x=148,y=105));t.release(SimpleNamespace(x=148,y=105));a.update()
     assert t.roi==roi and not t.analyze_btn.instate(['disabled']),t.roi
     t.result=r;t.raw=raw;t.index=0;t.paused=False;t.play();a.update();assert t.photo.width()==270
-    t.toggle_preview();assert t.paused;t.invalidate();a.update();assert t.preview.cget('width')==24
+    t.toggle_preview();assert t.paused;t.invalidate();a.update();assert int(t.preview.cget('width'))==24
     assert t.progress.winfo_ismapped() and t.status.get()
     t.close();tr.frames=orig;assert not errors,errors;a.on_close()
 print('Beta 2 recovery across windows, preserved uncertainty, identity guard, cache, launch streams, locks, report and GUI passed.')
