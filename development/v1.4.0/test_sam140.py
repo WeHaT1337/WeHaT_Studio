@@ -81,7 +81,28 @@ with tempfile.TemporaryDirectory() as td:
     try:sam.analyze(s,e,predictor_factory=lambda s:(_ for _ in ()).throw(AssertionError('model loaded after cancel')))
     except tr.Cancelled:pass
     else:raise AssertionError('Cancellation ignored')
+    # Hybrid detector initialization and batch path, with deterministic detector fixture.
+    model=p/'detector.onnx';model.write_bytes(b'fixture only')
+    hybrid=dict(options,mode=sam.AUTO_MODE,detector_model=str(model))
+    hs=tr.spec(source,0,2,W,H,hybrid)
+    class DetectorFixture:
+        backend='detector fixture'
+        def __init__(self,s):assert s['model_signature'][0]==str(model.resolve())
+        def detect(self,image):return [(0.99,(130,65,32,49))]
+    imgs=[fixture(i) for i in range(20)]
+    old_detector=tr.Detector;tr.Detector=DetectorFixture
+    try:
+        r,_=sam.analyze(hs,threading.Event(),preview=False,predictor_factory=lambda s:(PredictorFixture(),TorchFixture(),'cpu'))
+        assert r['selection']==sam.AUTO_MODE and not r['uncertain'],r
+        assert r['backend'].endswith('detector fixture')
+        assert tr.apply_config({},r)['zoom_on']
+        model.write_bytes(b'changed')
+        try:tr.verify(hs)
+        except ValueError:pass
+        else:raise AssertionError('Changed detector not invalidated')
+    finally:tr.Detector=old_detector
     tr.frames=original
+    print('Hybrid initialization and dual-model cache invalidation passed with simulated detector.')
     print('SAM adapter fixture passed: exact-mask window overlap, preview, cache, scene-cut block, manual correction, identity guard and cancellation.')
     if len(sys.argv)>2:
         checkpoint=pathlib.Path(sys.argv[2]).resolve()
