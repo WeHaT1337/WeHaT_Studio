@@ -72,7 +72,9 @@ class Search:
         joined=cv.dilate(joined,np.ones((3,3),np.uint8))
         n,labels,stats,_=cv.connectedComponentsWithStats(joined,8)
         out=[];sw,sh=self.size
-        for k in range(1,n):
+        # Limit the worst-case work on highly textured scenes.
+        keys=sorted(range(1,n),key=lambda k:int(stats[k,4]),reverse=True)[:96]
+        for k in keys:
             x,y,w,h,p=map(int,stats[k])
             if min(w,h)<7 or max(w,h)>min(max(W,H)*.24,max(sw,sh)*3.2) or p<30:continue
             if w*h<sw*sh*.10 or w*h>sw*sh*4:continue
@@ -114,3 +116,34 @@ class Search:
                 if overlap(b,boxes[-1])<.20 and math.hypot(x+w/2-xx-ww/2,y+h/2-yy-hh/2)>max(w,h,ww,hh)*.55:return None
             boxes.append(b);previous=image
         return boxes
+
+def verify_sequence(predictor,torch,device,images,proposals,search,cancel):
+    """Run a separate three-frame SAM conditioning window. Do not retain its state."""
+    import contextlib,tempfile
+    from pathlib import Path
+    from sam140 import mask_array
+    cv,np=tr.libraries()
+    if len(images)!=3 or len(proposals)!=3:return None
+    h,w=images[0].shape[:2]
+    with tempfile.TemporaryDirectory(prefix='wehat-reacquire-') as folder:
+        for i,image in enumerate(images):
+            if cancel.is_set():raise tr.Cancelled()
+            if not cv.imwrite(str(Path(folder)/f'{i:05d}.jpg'),cv.cvtColor(image,cv.COLOR_RGB2BGR),[cv.IMWRITE_JPEG_QUALITY,96]):raise OSError('Could not write recovery frame.')
+        autocast=torch.autocast('cuda',dtype=torch.bfloat16) if device=='cuda' and torch.cuda.is_bf16_supported() else contextlib.nullcontext()
+        state=None
+        try:
+            with torch.inference_mode(),autocast:
+                state=predictor.init_state(video_path=folder,offload_video_to_cpu=True,offload_state_to_cpu=True,async_loading_frames=False)
+                x,y,bw,bh=proposals[0]
+                predictor.add_new_points_or_box(state,frame_idx=0,obj_id=1,box=np.array([x,y,x+bw,y+bh],dtype=np.float32))
+                masks=[]
+                for idx,ids,logits in predictor.propagate_in_video(state,start_frame_idx=0):
+                    if cancel.is_set():raise tr.Cancelled()
+                    if idx!=len(masks) or idx>=3 or list(ids)!=[1]:return None
+                    mask=mask_array(logits[0],(h,w))
+                    if search.confirm_mask(images[idx],mask,proposals[idx]) is None:return None
+                    if idx and not optical_support(images[idx-1],images[idx],masks[-1],mask):return None
+                    masks.append(mask)
+                return masks if len(masks)==3 else None
+        finally:
+            if state is not None:predictor.reset_state(state)
