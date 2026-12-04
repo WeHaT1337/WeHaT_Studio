@@ -147,7 +147,7 @@ def build(source,stage,out):
         size=tracker.PW*tracker.PH*3;cv,np=tracker.libraries()
         frame=np.frombuffer(self.raw[i*size:(i+1)*size],np.uint8).reshape(tracker.PH,tracker.PW,3)
         frame=cv.resize(frame,(270,480),interpolation=cv.INTER_LINEAR)
-        self.photo=tk.PhotoImage(master=self.window,data=b'P6\\\\n270 480\\\\n255\\\\n'+frame.tobytes(),format='PPM')
+        self.photo=tk.PhotoImage(master=self.window,data=b'P6\\n270 480\\n255\\n'+frame.tobytes(),format='PPM')
         self.preview.configure(image=self.photo,text='',width=270,height=480)
         t=round(i/rate,3);warning=t in r['uncertain']
         self.preview_status.set(f"{t:.3f} / {r['duration']:.1f}s • "+('Uncertain — review' if warning else 'Tracking preview')+' • silent, before effects')
@@ -156,7 +156,7 @@ def build(source,stage,out):
             decoded=cv.imdecode(np.frombuffer(base64.b64decode(thumbs[i],validate=True),np.uint8),cv.IMREAD_COLOR)
             if decoded is not None:
                 rgb=cv.cvtColor(cv.resize(decoded,(self.dw,self.dh)),cv.COLOR_BGR2RGB)
-                self.review_photo=tk.PhotoImage(master=self.window,data=f'P6\\\\n{self.dw} {self.dh}\\\\n255\\\\n'.encode()+rgb.tobytes(),format='PPM')
+                self.review_photo=tk.PhotoImage(master=self.window,data=f'P6\\n{self.dw} {self.dh}\\n255\\n'.encode()+rgb.tobytes(),format='PPM')
                 self.canvas.delete('all');self.canvas.create_image(0,0,image=self.review_photo,anchor='nw')
                 w,h=r['analysis_resolution'];x,y,bw,bh=r['boxes'][i]
                 cw=min(w,h*9/16)/r['zoom'];ch=min(h,w*16/9)/r['zoom']
