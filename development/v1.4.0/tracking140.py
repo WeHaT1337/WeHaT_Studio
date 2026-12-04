@@ -4,11 +4,11 @@ from pathlib import Path
 import tracker132 as legacy
 from shorts_engine import executable
 
-VERSION=2
+VERSION=3
 RATE=10
 PW,PH=108,192
 MAX_SECONDS=60
-MODES=('Automatic visual','AI model','Click to track')
+MODES=('Automatic visual','AI model','Click to track','SAM 2.1 (box)')
 DEFAULT=dict(legacy.DEFAULT,mode='Click to track',model='',class_id=0,gpu=True,deadzone=12)
 Cancelled=legacy.Cancelled
 atomic_json=legacy.atomic_json
@@ -38,6 +38,9 @@ def validate_box(box):
     return [l,t,r,b]
 
 def model_signature(options):
+    if options['mode']=='SAM 2.1 (box)':
+        import sam140
+        return sam140.signature(options)
     if options['mode']!='AI model':return None
     p=Path(options['model']).expanduser().resolve()
     if not p.is_file() or p.suffix.lower()!='.onnx':raise ValueError('Choose a trusted local ONNX detection model first.')
@@ -315,6 +318,9 @@ def camera_path(boxes,w,h,options,duration):
     return reduced,zoom,framing
 
 def analyze(s,cancel,progress=lambda _:None,preview=True):
+    if s['options']['mode']=='SAM 2.1 (box)':
+        import sam140
+        return sam140.analyze(s,cancel,progress,preview)
     verify(s);cv,np=libraries();cv.setNumThreads(2);w,h=s['w'],s['h'];opt=s['options'];duration=s['end']-s['start']
     count=max(1,math.ceil(duration*RATE));matcher=Matcher(opt['gpu']);detector=Detector(s) if opt['mode']=='AI model' else None
     anchors={i:box for i,box in s['anchors']};reference=None;box=None;velocity=(0.,0.);misses=0;uncertain=[];boxes=[];confidences=[];corrected=[];lost=False
@@ -353,20 +359,23 @@ def analyze(s,cancel,progress=lambda _:None,preview=True):
     if not boxes or len(boxes)<max(1,math.floor(duration*RATE)-1):raise ValueError('Recording ended before the selected trim.')
     points,zoom,framing=camera_path(boxes,w,h,opt,duration)
     result={'key':cache_key(s),'points':points,'frames':len(boxes),'uncertain':sorted(set(uncertain+framing)),'lost':lost,'zoom':zoom,'duration':duration,'boxes':[list(b) for b in boxes],'confidence':confidences,'corrected':corrected,'backend':matcher.backend+(' / '+detector.backend if detector else ''),'selection':opt['mode']}
-    raw=bytearray()
-    if preview:
-        grid_x,grid_y=np.meshgrid(np.arange(PW,dtype=np.float32)+.5,np.arange(PH,dtype=np.float32)+.5)
-        cw=min(w,h*9/16)/zoom;ch=min(h,w*16/9)/zoom
-        for i,frame in enumerate(frames(s,cancel)):
-            if i>=len(boxes):break
-            if cancel.is_set():raise Cancelled()
-            x,y=legacy.position(points,i/RATE)
-            image=np.frombuffer(frame,np.uint8).reshape(h,w,3)
-            mx=grid_x*(cw/PW)+(w-cw)*x/100-.5;my=grid_y*(ch/PH)+(h-ch)*y/100-.5
-            raw.extend(cv.remap(image,mx,my,cv.INTER_LINEAR,borderMode=cv.BORDER_REPLICATE).tobytes())
-            if i%5==0:progress(78+int(21*(i+1)/len(boxes)))
-        if len(raw)!=len(boxes)*PW*PH*3:raise ValueError('Preview decode length changed.')
-    verify(s);progress(100);return result,bytes(raw)
+    raw=make_preview(s,points,zoom,len(boxes),cancel,progress) if preview else b''
+    verify(s);progress(100);return result,raw
+
+def make_preview(s,points,zoom,count,cancel,progress):
+    cv,np=libraries();w,h=s['w'],s['h'];raw=bytearray()
+    grid_x,grid_y=np.meshgrid(np.arange(PW,dtype=np.float32)+.5,np.arange(PH,dtype=np.float32)+.5)
+    cw=min(w,h*9/16)/zoom;ch=min(h,w*16/9)/zoom
+    for i,frame in enumerate(frames(s,cancel)):
+        if i>=count:break
+        if cancel.is_set():raise Cancelled()
+        x,y=legacy.position(points,i/RATE)
+        image=np.frombuffer(frame,np.uint8).reshape(h,w,3)
+        mx=grid_x*(cw/PW)+(w-cw)*x/100-.5;my=grid_y*(ch/PH)+(h-ch)*y/100-.5
+        raw.extend(cv.remap(image,mx,my,cv.INTER_LINEAR,borderMode=cv.BORDER_REPLICATE).tobytes())
+        if i%5==0:progress(78+int(21*(i+1)/count))
+    if len(raw)!=count*PW*PH*3:raise ValueError('Preview decode length changed.')
+    return bytes(raw)
 
 def apply_config(cfg,result):
     if result['uncertain']:raise ValueError('Tracking needs review/corrections. No automatic crop applied.')
