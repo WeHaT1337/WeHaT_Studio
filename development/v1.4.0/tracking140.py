@@ -330,6 +330,20 @@ def analyze(s,cancel,progress=lambda _:None,preview=True):
             reference=template_for(image,box);velocity=(0.,0.);misses=0;confidence=1.
         else:
             candidate,confidence=locate(matcher,image,reference,box,velocity,misses,opt['sensitivity'],cancel)
+            # On repeated misses, use the detector to propose reacquisition candidates.
+            # Accept only when appearance still matches the originally selected subject.
+            if candidate is None and detector and misses>=1 and misses%3==1:
+                proposals=[]
+                for det_score,proposal in detector.detect(image):
+                    if cancel.is_set():raise Cancelled()
+                    x,y,bw,bh=proposal
+                    patch=cv.resize(image[y:y+bh,x:x+bw],(reference.shape[1],reference.shape[0]))
+                    if patch.size and float(patch.std(axis=(0,1)).max())>=8:
+                        similarity=float(cv.matchTemplate(patch,reference,cv.TM_CCOEFF_NORMED)[0,0])
+                        if math.isfinite(similarity):proposals.append((similarity,proposal))
+                proposals.sort(reverse=True)
+                if proposals and proposals[0][0]>=.87 and (len(proposals)==1 or proposals[0][0]-proposals[1][0]>.08):
+                    confidence,candidate=proposals[0]
             if candidate is None:
                 misses+=1;lost=lost or misses>=3;uncertain.append(round(i/RATE,3));velocity=(0.,0.)
             else:
@@ -341,10 +355,15 @@ def analyze(s,cancel,progress=lambda _:None,preview=True):
     result={'key':cache_key(s),'points':points,'frames':len(boxes),'uncertain':sorted(set(uncertain+framing)),'lost':lost,'zoom':zoom,'duration':duration,'boxes':[list(b) for b in boxes],'confidence':confidences,'corrected':corrected,'backend':matcher.backend+(' / '+detector.backend if detector else ''),'selection':opt['mode']}
     raw=bytearray()
     if preview:
+        grid_x,grid_y=np.meshgrid(np.arange(PW,dtype=np.float32)+.5,np.arange(PH,dtype=np.float32)+.5)
+        cw=min(w,h*9/16)/zoom;ch=min(h,w*16/9)/zoom
         for i,frame in enumerate(frames(s,cancel)):
             if i>=len(boxes):break
             if cancel.is_set():raise Cancelled()
-            x,y=legacy.position(points,i/RATE);raw.extend(legacy.vertical(frame,w,h,x,y,zoom))
+            x,y=legacy.position(points,i/RATE)
+            image=np.frombuffer(frame,np.uint8).reshape(h,w,3)
+            mx=grid_x*(cw/PW)+(w-cw)*x/100-.5;my=grid_y*(ch/PH)+(h-ch)*y/100-.5
+            raw.extend(cv.remap(image,mx,my,cv.INTER_LINEAR,borderMode=cv.BORDER_REPLICATE).tobytes())
             if i%5==0:progress(78+int(21*(i+1)/len(boxes)))
         if len(raw)!=len(boxes)*PW*PH*3:raise ValueError('Preview decode length changed.')
     verify(s);progress(100);return result,bytes(raw)
