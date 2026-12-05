@@ -20,3 +20,13 @@ The editor checks this repository's latest stable release on startup (optional) 
 - Do not upload personal clips, projects, credentials, local settings, or third-party assets without permission.
 
 The first release is being prepared; this README is not a claim that a release has already been published.
+
+License
+
+WEHAT Studio is proprietary freeware: free for personal and commercial use, including creating and monetizing videos. The application itself is not open-source software.
+
+Redistribution, resale and distribution of modified versions require permission except as allowed by applicable law or separate licenses.
+
+See the WEHAT Studio License and Third-Party Notices.
+
+External libraries, runtimes and model checkpoints are governed by their own terms.
