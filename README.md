@@ -2,31 +2,98 @@
 
 **Play. Capture. Create.**
 
-A free, local-first Windows editor for gameplay highlights and vertical videos. Works with recordings from Streamlabs and other recorders. Includes configurable camera keyframes, captions, speed effects, sound effects, previews, project files and H.264 export with NVIDIA hardware encoding and CPU fallback.
+![Version](https://img.shields.io/github/v/release/WeHaT1337/WeHaT_Studio)
+![Platform](https://img.shields.io/badge/Platform-Windows-blue)
+![License](https://img.shields.io/badge/License-Proprietary_Freeware-green)
+![Downloads](https://img.shields.io/github/downloads/WeHaT1337/WeHaT_Studio/total)
+
+WEHAT Studio is a free, local-first gameplay video editor designed for YouTube Shorts, TikTok and gaming highlights.
+
+## Download
+
+[Download the latest version](https://github.com/WeHaT1337/WeHaT_Studio/releases/latest)
+
+## Features
+
+- AI-powered smart camera tracking
+- Roblox third-person tracking
+- League of Legends combat-aware tracking
+- Experimental Minecraft first-person framing
+- Automatic vertical camera paths
+- Intelligent dynamic zoom
+- Manual camera keyframes
+- Captions, sound effects and speed effects
+- NVIDIA hardware-accelerated export
+- CPU encoding fallback
+- Local project saving
+- No required account or subscription
 
 ## Installation
 
-Download the Windows ZIP from [Releases](https://github.com/WeHaT1337/WeHaT_Studio/releases) once a release is published. Extract it to a writable folder and open `START_STUDIO.pyw`. Python 3 with Tk and FFmpeg/FFprobe are required. No account or API key is needed to edit.
+1. Download the latest Windows ZIP from Releases.
+2. Extract the archive into a writable folder.
+3. Run `CHECK_SETUP.cmd` to verify dependencies.
+4. Launch `START_STUDIO.cmd`.
+5. Configure the optional AI Engine for advanced tracking.
+
+## Requirements
+
+- Windows
+- Python 3 with Tk
+- FFmpeg and FFprobe
+- Compatible NVIDIA GPU recommended for accelerated AI tracking
+
+## Privacy
+
+Video editing and AI tracking are performed locally.
+Your recordings and projects remain on your computer.
+Internet access is required for downloading dependencies,
+AI models and checking for updates.
 
 ## Updates
 
-The editor checks this repository's latest stable release on startup (optional) or in Settings. It downloads only with confirmation. Release packages include SHA-256 checksums and a manifest of managed files. Save editing projects before restarting. Settings and media remain local.
+WEHAT Studio can check GitHub for new stable releases.
+Release packages include SHA-256 checksums for integrity
+verification.
 
-## Release checklist
+Automatic update installation is currently disabled.
 
-- Use a stable tag `vX.Y.Z` matching the app version and package manifest.
-- Attach `WEHAT_Studio_vX.Y.Z.zip` and `WEHAT_Studio_vX.Y.Z.zip.sha256` to the release. Both are required by the updater.
-- Include release notes and test a local upgrade before publishing.
-- Do not upload personal clips, projects, credentials, local settings, or third-party assets without permission.
+## Roadmap
 
-The first release is being prepared; this README is not a claim that a release has already been published.
+### Version 1.4.1
 
-License
+- Automatic gameplay HUD overlays
+- League of Legends KDA, CS and timer overlays
+- Roblox and Minecraft HUD overlays
+- Simplified quality presets
+- Performance optimization
+- Interface and editing improvements
 
-WEHAT Studio is proprietary freeware: free for personal and commercial use, including creating and monetizing videos. The application itself is not open-source software.
+## License
 
-Redistribution, resale and distribution of modified versions require permission except as allowed by applicable law or separate licenses.
+WEHAT Studio is **proprietary freeware**.
 
-See the WEHAT Studio License and Third-Party Notices.
+Free for personal and commercial use, including creating
+and monetizing videos.
 
-External libraries, runtimes and model checkpoints are governed by their own terms.
+Redistribution, resale and distribution of modified versions
+require permission except as allowed by applicable law or
+separate licenses.
+
+- [WEHAT Studio License](LICENSE)
+- [Third-Party Notices](THIRD_PARTY_NOTICES.md)
+
+External libraries, runtimes and model checkpoints are
+governed by their own terms.
+
+## Disclaimer
+
+WEHAT Studio is independently developed and is not affiliated
+with or endorsed by Riot Games, Roblox Corporation, Mojang,
+Microsoft, Meta or NVIDIA.
+
+---
+
+**Play. Capture. Create.**
+
+Copyright (c) 2026 WEHAT Studio.
