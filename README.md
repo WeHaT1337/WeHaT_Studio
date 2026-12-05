@@ -16,11 +16,13 @@ WEHAT Studio is a free, local-first gameplay video editor designed for YouTube S
 ## Features
 
 - AI-powered smart camera tracking
-- Roblox third-person tracking
-- League of Legends combat-aware tracking
-- Experimental Minecraft first-person framing
+- Third-person subject tracking
+- First-person intelligent framing (experimental)
+- MOBA / top-down combat-aware tracking
 - Automatic vertical camera paths
 - Intelligent dynamic zoom
+- Configurable HUD overlays and custom crop regions
+- Fast, Balanced and Quality tracking presets
 - Manual camera keyframes
 - Captions, sound effects and speed effects
 - NVIDIA hardware-accelerated export
@@ -32,9 +34,8 @@ WEHAT Studio is a free, local-first gameplay video editor designed for YouTube S
 
 1. Download the latest Windows ZIP from Releases.
 2. Extract the archive into a writable folder.
-3. Run `CHECK_SETUP.cmd` to verify dependencies.
-4. Launch `START_STUDIO.cmd`.
-5. Configure the optional AI Engine for advanced tracking.
+3. Launch `START_STUDIO.pyw` or the WEHAT Studio shortcut if present.
+4. Configure the optional AI Engine for advanced tracking.
 
 ## Requirements
 
@@ -56,18 +57,11 @@ WEHAT Studio can check GitHub for new stable releases.
 Release packages include SHA-256 checksums for integrity
 verification.
 
-Automatic update installation is currently disabled.
+Existing compatible installations can download, verify and install stable updates through the in-app updater, with user confirmation.
 
-## Roadmap
+## Development direction
 
-### Version 1.4.1
-
-- Automatic gameplay HUD overlays
-- League of Legends KDA, CS and timer overlays
-- Roblox and Minecraft HUD overlays
-- Simplified quality presets
-- Performance optimization
-- Interface and editing improvements
+Future updates focus on camera profiles rather than specific games: third-person, first-person and MOBA / top-down. Development priorities include smarter framing, customizable HUD overlays, performance, editing tools and interface improvements.
 
 ## License
 
@@ -85,12 +79,6 @@ separate licenses.
 
 External libraries, runtimes and model checkpoints are
 governed by their own terms.
-
-## Disclaimer
-
-WEHAT Studio is independently developed and is not affiliated
-with or endorsed by Riot Games, Roblox Corporation, Mojang,
-Microsoft, Meta or NVIDIA.
 
 ---
 
