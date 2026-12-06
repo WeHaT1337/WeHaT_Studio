@@ -18,6 +18,7 @@ import semantic150
 import visual150
 import retention150
 import model_runtime150
+import caption150
 import shorts_engine as engine
 import storage145
 import channel_presets
@@ -54,7 +55,7 @@ def prepare_config(template,analysis,candidate):
              preview_time="0",position="50",mode="Full game + blurred background",
              zoom_on=False,slow_on=False,focus_points=[],camera_zoom_curve=[],
              hud_overlays="[]",captions="",hook="",hook_seconds="",builtin="None",
-             sfx="",extra_sounds="[]",visual_effects="[]",creator_style=profile,ai_sound_mode="Automatic",
+             sfx="",extra_sounds="[]",visual_effects="[]",word_caption_data="[]",creator_style=profile,ai_sound_mode="Automatic",
              caption_position="Top")
     c.update(STYLES[profile])
     # Never carry a soundtrack from an unrelated clip unless the user selects it later.
@@ -78,6 +79,7 @@ def prepare_config(template,analysis,candidate):
                 txt=sem["caption"].replace("|","/").replace("\n"," ")[:55]
                 c["captions"]=f"{t:.3f} | {end:.3f} | {txt}"
     c["visual_effects"]=json.dumps(visual150.automatic(candidate,a,b-a,profile))
+    if candidate.get("speech"):caption150.apply_speech(c,candidate["speech"],b-a)
     if profile=="clean":c["ai_sound_mode"]="Manual";c["extra_sounds"]="[]"
     return c
 
@@ -125,6 +127,30 @@ def prepare_camera(cfg,candidate,options,cancel,progress=lambda _:None):
         if cancel.is_set():raise InterruptedError("Cancelled")
         return cfg,"Full-frame fallback: "+str(exc)[:160]
 
+def saved_profile(channel):
+    try:
+        data=json.loads((DATA/"channel-profiles.json").read_text(encoding="utf-8"))
+        p=data.get(channel,"brainrot")
+        return p if p in STYLES else "brainrot"
+    except (OSError,ValueError,TypeError,AttributeError):return "brainrot"
+
+def save_profile(channel,profile):
+    if profile not in STYLES:raise ValueError("Choose a creator style")
+    path=DATA/"channel-profiles.json"
+    try:data=json.loads(path.read_text(encoding="utf-8"))
+    except (OSError,ValueError):data={}
+    if not isinstance(data,dict):data={}
+    data[channel]=profile;highlights.atomic_json(path,data)
+
+def discover_many(paths,profile,count,rate,model="",speech="",progress=lambda *_:None,cancel=lambda:False):
+    if not 1<=len(paths)<=20:raise ValueError("Choose 1–20 recordings per queue")
+    results=[]
+    for i,p in enumerate(paths):
+        if cancel():raise InterruptedError("Cancelled")
+        results.append(discover(p,profile,count,rate,model,speech,
+            lambda s,f:progress(f"Recording {i+1}/{len(paths)} · {s}",(i+f)/len(paths)),cancel))
+    return results
+
 def create_batch(path,template,analysis,candidates,tracking_options=None):
     if not candidates:raise ValueError("Select candidates")
     if signature(analysis["source"])!=analysis["signature"]:raise ValueError("Source changed")
@@ -134,15 +160,20 @@ def create_batch(path,template,analysis,candidates,tracking_options=None):
     jobs=[]
     for candidate in candidates:
         cfg=prepare_config(template,analysis,candidate)
-        # Speech captions use output-relative timings; the existing renderer's
-        # Pop animation is available, while word highlight preview uses production.py.
-        speech=candidate.get("speech",[])
-        if speech:
-            cfg["captions"]="\n".join(f"{r['start']:.3f} | {r['end']:.3f} | {r['text']}" for r in speech)
         key=uuid.uuid4().hex[:16]
         jobs.append({"id":key,"config":cfg,"candidate":candidate,"state":"approved",
             "output":str(folder/("WEHAT_"+key+".mp4")),"signature":analysis["signature"],
             "tracking_options":copy.deepcopy(tracking_options),"review_required":True})
+    highlights.atomic_json(path,{"schema":1,"jobs":jobs})
+    return jobs
+
+def create_batch_many(path,template,selections,tracking_options=None):
+    import tempfile
+    jobs=[]
+    with tempfile.TemporaryDirectory(prefix="wehat-queue-") as tmp:
+        for i,(analysis,candidates) in enumerate(selections):
+            jobs.extend(create_batch(Path(tmp)/f"{i}.json",template,analysis,candidates,tracking_options))
+    if not jobs:raise ValueError("Select candidates")
     highlights.atomic_json(path,{"schema":1,"jobs":jobs})
     return jobs
 
@@ -200,17 +231,19 @@ def open_workspace(app):
     body=ttk.Frame(top,padding=14);body.pack(fill="both",expand=True)
     top.grab_set()
     path=tk.StringVar(master=top,value=app.vars["source"].get())
-    profile=tk.StringVar(master=top,value=app.vars["creator_style"].get())
+    profile=tk.StringVar(master=top,value=saved_profile(app.vars["channel"].get()) if (DATA/"channel-profiles.json").exists() else app.vars["creator_style"].get())
     count=tk.StringVar(master=top,value="10");rate=tk.StringVar(master=top,value="2")
     managed=model_runtime150.configured() or {}
     model=tk.StringVar(master=top,value=managed.get("vision",""));speech=tk.StringVar(master=top,value=managed.get("speech",""))
     use_tracking=tk.BooleanVar(master=top,value=True)
     status=tk.StringVar(master=top,value="Choose a full recording. Results are candidates, not predicted views.")
-    state={"result":None,"busy":False,"cancel":threading.Event(),"batch":None}
+    state={"result":None,"busy":False,"cancel":threading.Event(),"batch":None,"paths":[],"rows":[]}
     mailbox=queue.Queue()
     def choose_file():
-        f=filedialog.askopenfilename(parent=top,filetypes=[("Video","*.mp4 *.mkv *.mov *.webm *.avi"),("All files","*.*")])
-        if f:path.set(f)
+        paths=filedialog.askopenfilenames(parent=top,filetypes=[("Video","*.mp4 *.mkv *.mov *.webm *.avi"),("All files","*.*")])
+        if paths:
+            state["paths"]=list(paths)
+            path.set(paths[0] if len(paths)==1 else f"{len(paths)} recordings selected")
     def choose_model(v):
         p=filedialog.askdirectory(parent=top)
         if p:v.set(p)
@@ -218,18 +251,23 @@ def open_workspace(app):
         row=ttk.Frame(body);row.pack(fill="x",pady=2);ttk.Label(row,text=label,width=19).pack(side="left")
         e=ttk.Entry(row,textvariable=var);e.pack(side="left",fill="x",expand=True)
         ttk.Button(row,text="Browse",command=command).pack(side="right",padx=(4,0));return e
-    source_entry=line("Full recording",path,choose_file)
+    source_entry=line("Recording(s)",path,choose_file)
+    def path_changed(*_):
+        if Path(path.get()).is_file():state["paths"]=[path.get()]
+        elif path.get()!=f"{len(state['paths'])} recordings selected":state["paths"]=[]
+    path.trace_add("write",path_changed)
     settings=ttk.Frame(body);settings.pack(fill="x",pady=5)
     for label,var,values in (("Style",profile,list(STYLES)),("Target clips",count,["5","10","15","20","30"]),
                             ("Scan FPS",rate,["1","2","4"])):
         ttk.Label(settings,text=label).pack(side="left",padx=(0,4))
         ttk.Combobox(settings,textvariable=var,values=values,state="readonly",width=12).pack(side="left",padx=(0,12))
     ttk.Checkbutton(settings,text="Try smart tracking",variable=use_tracking).pack(side="left")
+    ttk.Button(settings,text="Save channel style",command=lambda:(save_profile(app.vars["channel"].get(),profile.get()),status.set("Creator style saved for this channel."))).pack(side="left",padx=4)
     line("Local vision model",model,lambda:choose_model(model))
     line("Local speech model",speech,lambda:choose_model(speech))
     ttk.Label(body,text="Optional installed models only. Without them, the scan uses motion/audio salience and does not invent semantic events.",wraplength=850,style="Hint.TLabel").pack(anchor="w",pady=(0,5))
-    tree=ttk.Treeview(body,columns=("start","end","score","perspective","observation"),show="headings",selectmode="extended",height=9)
-    for key,label,w in (("start","Start",95),("end","End",95),("score","Score",65),("perspective","Perspective",125),("observation","Observation / review",360)):
+    tree=ttk.Treeview(body,columns=("source","start","end","score","perspective","observation"),show="headings",selectmode="extended",height=9)
+    for key,label,w in (("source","Recording",160),("start","Start",75),("end","End",75),("score","Score",55),("perspective","Perspective",110),("observation","Observation / review",280)):
         tree.heading(key,text=label);tree.column(key,width=w,stretch=key=="observation")
     tree.pack(fill="both",expand=True,pady=4)
     bar=ttk.Progressbar(body,maximum=100);bar.pack(fill="x",pady=4)
@@ -257,21 +295,20 @@ def open_workspace(app):
         p=path.get();pro=profile.get();m=model.get();sp=speech.get()
         try:n=int(count.get());r=int(rate.get())
         except ValueError:status.set("Choose a valid count and scan rate.");return
-        if not Path(p).is_file():status.set("Choose a valid recording.");return
-        state["result"]=None;tree.delete(*tree.get_children())
-        start_worker(lambda c,e:discover(p,pro,n,r,m,sp,e,c.is_set),"scan")
+        paths=state["paths"] or ([p] if Path(p).is_file() else [])
+        if not paths or any(not Path(x).is_file() for x in paths):status.set("Choose valid recordings.");return
+        state["result"]=None;state["rows"]=[];tree.delete(*tree.get_children())
+        start_worker(lambda c,e:discover_many(paths,pro,n,r,m,sp,e,c.is_set),"scan")
     def selected():
-        result=state["result"]
-        return [] if not result else [result["candidates"][int(i)] for i in tree.selection()]
+        return [state["rows"][int(i)] for i in tree.selection()]
     def open_editor():
         if state["busy"]:return
         rows=selected()
         if len(rows)!=1:status.set("Select exactly one candidate.");return
         if app.meta and not dialog.confirm(app,"Open candidate","Replace the current editing view with this candidate? Save your project first if needed.",action="Open candidate"):return
         try:
-            cfg=prepare_config(app.config_data(),state["result"],rows[0])
-            if rows[0].get("speech"):
-                cfg["captions"]="\n".join(f"{r['start']:.3f} | {r['end']:.3f} | {r['text']}" for r in rows[0]["speech"])
+            analysis,candidate=rows[0]
+            cfg=prepare_config(app.config_data(),analysis,candidate)
             app.recovery.safe_flush();app.recovery.new_session()
             app.restore(cfg);app.record_history()
             app.status.set("Candidate loaded. Review framing, captions and sounds before final export.")
@@ -282,10 +319,15 @@ def open_workspace(app):
         if not rows:status.set("Select one or more candidates.");return
         if not dialog.confirm(app,"Render selected highlights",
             f"Render {len(rows)} selected clips to your current output folder? Outputs remain for review, not automatic uploads.",action="Render"):return
-        template=app.config_data();analysis=copy.deepcopy(state["result"])
+        template=app.config_data();groups={}
+        for analysis,candidate in rows:
+            key=analysis["source"]
+            if key not in groups:groups[key]=(analysis,[])
+            groups[key][1].append(candidate)
+        selections=copy.deepcopy(list(groups.values()))
         options=app.tracking.options() if use_tracking.get() else None
         p=DATA/"batches"/(uuid.uuid4().hex+".json")
-        try:create_batch(p,template,analysis,rows,options)
+        try:create_batch_many(p,template,selections,options)
         except Exception as exc:status.set(str(exc));return
         state["batch"]=p
         start_worker(lambda c,e:process_batch(p,c,e),"batch")
@@ -302,7 +344,7 @@ def open_workspace(app):
         if state["busy"]:
             state["cancel"].set();status.set("Stopping analysis or finishing the current render…");return
         top.grab_release();top.destroy()
-    for label,cb in (("Analyze recording",scan),("Open in editor",open_editor),
+    for label,cb in (("Analyze recordings",scan),("Select all",lambda:tree.selection_set(tree.get_children())),("Open in editor",open_editor),
                      ("Render selected",batch),("Resume batch",resume),("Set up AI (NVIDIA)",lambda:setup_models("cuda")),("Set up AI (CPU)",lambda:setup_models("cpu"))):
         b=ttk.Button(buttons,text=label,command=cb);b.pack(side="left",padx=3);controls.append(b)
     stop=ttk.Button(buttons,text="Stop",command=lambda:state["cancel"].set(),state="disabled");stop.pack(side="left",padx=3)
@@ -315,13 +357,14 @@ def open_workspace(app):
                 if k=="progress":
                     s,f=v;bar["value"]=100*max(0,min(1,f));status.set(s)
                 elif k=="scan":
-                    state["result"]=v;change_busy(False)
-                    for i,c in enumerate(v["candidates"]):
-                        sem=c.get("semantic",{})
-                        tree.insert("","end",iid=str(i),values=(f"{c['start']:.2f}",f"{c['end']:.2f}",
-                            c.get("editorial_score",c["score"]),sem.get("perspective","unverified"),
-                            sem.get("summary",c["reason"])))
-                    status.set(f"{len(v['candidates'])} candidates; review before export. "+("Cached scan." if v["cached"] else "New scan."))
+                    state["result"]=v;change_busy(False);state["rows"]=[]
+                    for analysis in v:
+                        for c in analysis["candidates"]:
+                            i=len(state["rows"]);state["rows"].append((analysis,c));sem=c.get("semantic",{})
+                            tree.insert("","end",iid=str(i),values=(Path(analysis["source"]).name,f"{c['start']:.2f}",f"{c['end']:.2f}",
+                                c.get("editorial_score",c["score"]),sem.get("perspective","unverified"),
+                                sem.get("summary",c["reason"])))
+                    status.set(f"{len(state['rows'])} candidates across {len(v)} recordings; review before export. "+("All scans cached." if all(a["cached"] for a in v) else "Scan complete."))
                 elif k=="setup":
                     change_busy(False)
                     if v:

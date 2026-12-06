@@ -36,6 +36,13 @@ class TestIntegration(unittest.TestCase):
             e.render(cfg,out)
             m=e.probe(out);self.assertEqual((m["width"],m["height"]),(1080,1920))
             self.assertTrue(m["audio"]);self.assertAlmostEqual(m["duration"],4,delta=.1)
+    def test_word_caption_ass(self):
+        import caption150
+        cfg=self.config("source.mp4")
+        caption150.apply_speech(cfg,[{"start":.1,"end":.5,"text":"LOOK OUT","active":0}],4)
+        with tempfile.TemporaryDirectory() as d:
+            e.subtitle_file(d,e.captions(cfg,4),"",cfg)
+            self.assertIn("0000FFFF", (Path(d)/"hook.ass").read_text(encoding="utf-8"))
     def test_queue(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/"source.mp4";p.write_bytes(b"fixture")

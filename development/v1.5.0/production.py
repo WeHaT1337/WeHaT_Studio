@@ -107,6 +107,14 @@ class Timeline:
                 raise ValueError("Only adjacent segments with matching settings can be merged")
             p["segments"][i:i+2]=[{**b,"start":a["start"]}]
         self.change(fn)
+    def ramp(self,i,first,last,steps=4):
+        first=number(first,.5,2);last=number(last,.5,2)
+        if not 2<=steps<=12:raise ValueError("Choose 2–12 ramp steps")
+        def fn(p):
+            s=p["segments"][i];length=s["end"]-s["start"]
+            if length/steps<.1:raise ValueError("Segment too short for ramp")
+            p["segments"][i:i+1]=[{**s,"start":s["start"]+length*j/steps,"end":s["start"]+length*(j+1)/steps,"speed":first+(last-first)*j/(steps-1),"freeze":s.get("freeze",0) if j==steps-1 else 0} for j in range(steps)]
+        self.change(fn,retime=True)
     def trim(self,i,start,end):
         self.change(lambda p:p["segments"][i].update(start=start,end=end),retime=True)
     def move(self,i,offset):
@@ -266,7 +274,8 @@ def render_draft(plan,destination,assets=None,ffmpeg="ffmpeg",ffprobe="ffprobe",
         got,_=probe(tmp/"draft.mp4",ffprobe)
         if abs(got-output_duration(plan))>.25:raise RuntimeError("Draft duration mismatch")
         if target.exists():raise FileExistsError(str(target))
-        os.replace(tmp/"draft.mp4",target)
+        if os.name=="nt":os.rename(tmp/"draft.mp4",target)
+        else:os.link(tmp/"draft.mp4",target)
     return target
 
 class BatchQueue:

@@ -94,12 +94,18 @@ def scan(path, duration, has_audio, rate=2, ffmpeg="ffmpeg",
                     "-f", "rawvideo", "-threads", "1", "pipe:1"]
     motion = []
     prev = None
+    try:import numpy as np
+    except ImportError:np=None
     for i, frame in enumerate(blocks(video, WIDTH * HEIGHT, cancel)):
         if len(frame) != WIDTH * HEIGHT:
             raise RuntimeError("Incomplete decoded video frame")
         # Exclude peripheral HUD and letterbox regions; approximate motion only.
         if prev is None:
             value = 0.0
+        elif np is not None:
+            current=np.frombuffer(frame,dtype=np.uint8).reshape(HEIGHT,WIDTH)[5:HEIGHT-8,8:WIDTH-8].astype(np.int16)
+            before=np.frombuffer(prev,dtype=np.uint8).reshape(HEIGHT,WIDTH)[5:HEIGHT-8,8:WIDTH-8].astype(np.int16)
+            value=float(np.abs(current-before).mean()/255)
         else:
             region = range(WIDTH * 5 + 8, WIDTH * (HEIGHT - 8) - 8)
             value = sum(abs(frame[j] - prev[j]) for j in region

@@ -16,6 +16,11 @@ class TestProduction(unittest.TestCase):
         t.replay(0);self.assertEqual(output_duration(t.plan),8)
         t.adjust(0,speed=2);self.assertEqual(output_duration(t.plan),6)
         t.delete(0);self.assertEqual(output_duration(t.plan),4)
+    def test_ramp(self):
+        t=Timeline(plan());t.ramp(0,.5,2,4)
+        self.assertEqual(len(t.plan["segments"]),4)
+        self.assertEqual([x["speed"] for x in t.plan["segments"]],[.5,1,1.5,2])
+        t.undo();self.assertEqual(len(t.plan["segments"]),1)
     def test_queue(self):
         with tempfile.TemporaryDirectory() as d:
             q=BatchQueue(Path(d)/"q.json")

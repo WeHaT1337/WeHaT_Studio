@@ -11,7 +11,6 @@ import sound1494
 import highlights
 
 def plan_from_config(cfg,meta):
-    start,end=engine.plan(cfg,meta)[0][0]["start"],None
     segs,duration=engine.plan(cfg,meta)
     segments=[]
     for s in segs:
@@ -120,6 +119,12 @@ def open_editor(app,initial=None):
         old=timeline.plan["segments"][i]
         changed=any(old.get(k)!=v for k,v in {"start":start,"end":end,"speed":values["speed"],"freeze":values["freeze"]}.items())
         timeline.change(lambda plan:plan["segments"][i].update(start=start,end=end,**values),retime=changed)
+    def ramp():
+        from tkinter import simpledialog
+        first=simpledialog.askfloat("Speed ramp","Starting speed (0.5–2×)",initialvalue=.6,minvalue=.5,maxvalue=2,parent=top)
+        if first is None:return
+        last=simpledialog.askfloat("Speed ramp","Ending speed (0.5–2×)",initialvalue=1.5,minvalue=.5,maxvalue=2,parent=top)
+        if last is not None:timeline.ramp(selected(),first,last)
     def add_caption():
         r={"start":float(cue_start.get()),"end":float(cue_end.get()),"text":caption.get().strip()}
         if not r["text"]:raise ValueError("Enter caption text.")
@@ -186,7 +191,7 @@ def open_editor(app,initial=None):
     def btn(parent,label,fn):
         b=ttk.Button(parent,text=label,command=fn);b.pack(side="left",padx=2,pady=2);controls.append(b);return b
     for name,fn in (("Apply segment",update),("Split",lambda:timeline.split(selected(),float(vars["split"].get()))),
-        ("Merge next",lambda:timeline.merge(selected())),("Replay",lambda:timeline.replay(selected())),
+        ("Merge next",lambda:timeline.merge(selected())),("Replay",lambda:timeline.replay(selected())),("Ramp",ramp),
         ("Delete",lambda:timeline.delete(selected())),("Up",lambda:timeline.move(selected(),-1)),
         ("Down",lambda:timeline.move(selected(),1)),("Undo",timeline.undo),("Redo",timeline.redo)):
         btn(buttons,name,lambda f=fn:action(f))
