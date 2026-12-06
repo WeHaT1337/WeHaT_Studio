@@ -1,0 +1,105 @@
+name: Verify release channel and publish 1.5.1 preview
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'release/preview151/**'
+      - '.github/workflows/publish-preview151.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: preview151
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch and build verified packages
+        run: |
+          mkdir -p baseline
+          gh release download v1.5.0.3 --pattern WEHAT_Studio_v1.5.0.3.zip --dir baseline
+          python release/preview151/build.py baseline/WEHAT_Studio_v1.5.0.3.zip staging dist
+          (cd dist && sha256sum -c *.sha256)
+          python release/preview151/test_channels.py baseline/WEHAT_Studio_v1.5.0.3.zip dist
+      - name: Verify outcome gate and GUI
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth ffmpeg
+          python -m pip install numpy pillow opencv-python-headless
+          cp development/v1.5.1/test_quality151.py staging/1.5.1-preview.1/
+          (cd staging/1.5.1-preview.1 && python -m unittest -v test_quality151)
+          xvfb-run -a python release/preview151/test_gui.py staging/1.5.0.4
+          xvfb-run -a python release/preview151/test_gui.py staging/1.5.1-preview.1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-preview-packages
+          path: dist/
+          if-no-files-found: error
+  windows:
+    needs: verify
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-preview-packages
+          path: dist
+      - name: Verify stable return and native GUI
+        shell: pwsh
+        run: |
+          mkdir baseline
+          gh release download v1.5.0.3 --pattern WEHAT_Studio_v1.5.0.3.zip --dir baseline
+          python release/preview151/test_channels.py baseline/WEHAT_Studio_v1.5.0.3.zip dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $env:PATH += ";C:\ProgramData\chocolatey\bin"
+          }
+          python -m pip install numpy pillow opencv-python-headless
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($v in @("1.5.0.4","1.5.1-preview.1")) {
+            python -m zipfile -e "dist/WEHAT_Studio_v$v.zip" "staging/$v"
+            python release/preview151/test_gui.py "staging/$v"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+  publish:
+    needs: [verify, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-preview-packages
+          path: dist
+      - name: Publish stable bridge and optional preview
+        run: |
+          test "$(gh api repos/$GH_REPO/git/ref/heads/main --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(gh release view --json tagName --jq .tagName)" = v1.5.0.3
+          (cd dist && sha256sum -c *.sha256)
+          for v in v1.5.0.4 v1.5.1-preview.1; do
+            if gh release view "$v" >/dev/null 2>&1; then exit 1; fi
+          done
+          gh release create v1.5.0.4 dist/WEHAT_Studio_v1.5.0.4.zip dist/WEHAT_Studio_v1.5.0.4.zip.sha256 --target "$GITHUB_SHA" --latest --title "WEHAT Studio v1.5.0.4 — Optional Release Channel" --notes-file release/preview151/STABLE.md
+          gh release create v1.5.1-preview.1 dist/WEHAT_Studio_v1.5.1-preview.1.zip dist/WEHAT_Studio_v1.5.1-preview.1.zip.sha256 --target "$GITHUB_SHA" --prerelease --title "WEHAT Studio v1.5.1 Preview 1 — Quality First" --notes-file release/preview151/PREVIEW.md
