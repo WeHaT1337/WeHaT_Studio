@@ -22,7 +22,7 @@ def build(base,staged,out):
         x=f[name].decode("utf-8")
         if x.count(a)!=1:raise ValueError("Expected unique integration anchor: "+name+" "+a[:60])
         f[name]=x.replace(a,b,1).encode()
-    for n in ("highlights.py","meme_audio.py","production.py","semantic150.py","creator150.py"):
+    for n in ("highlights.py","meme_audio.py","production.py","semantic150.py","creator150.py","visual150.py"):
         f[n]=(ROOT/n).read_bytes()
     manifest=json.loads((staged/"manifest.json").read_text())
     for key,(name,source_hash,wav_hash) in SOUNDS.items():
@@ -36,8 +36,10 @@ def build(base,staged,out):
     replace("shorts_engine.py","def executable(name):",
         "BUILTINS.update({'FAHHH (recreated)':'meme_fahhh.wav','Vine Boom-style (recreated)':'meme_boom.wav','Bruh (recreated)':'meme_bruh.wav','Metal pipe (recreated)':'meme_pipe.wav'})\ndef executable(name):")
     replace("studio.py","import workspace144","import workspace144\nimport creator150")
-    replace("studio.py","extra_sounds='[]',ai_sound_mode='Automatic')","extra_sounds='[]',ai_sound_mode='Automatic',creator_style='brainrot')")
+    replace("studio.py","extra_sounds='[]',ai_sound_mode='Automatic')","extra_sounds='[]',ai_sound_mode='Automatic',creator_style='brainrot',visual_effects='[]')")
     replace("studio.py","workspace143.clip_page(self,self.tabs[0])","workspace143.clip_page(self,self.tabs[0]);creator150.install(self,self.tabs[0])")
+    replace("shorts_engine.py","        look=quality.color_filter(cfg)",
+        "        import visual150\n        label,idx=visual150.apply(cfg,filters,cmd,label,idx,duration,t if preview else None)\n        look=quality.color_filter(cfg)")
     replace("audio1495.py","    return select(candidates,duration,existing)",
         """    style=cfg.get('creator_style','competitive')
     if style=='clean':return []

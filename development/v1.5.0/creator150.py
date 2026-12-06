@@ -15,6 +15,7 @@ from tkinter import ttk,filedialog
 import highlights
 import meme_audio
 import semantic150
+import visual150
 import shorts_engine as engine
 import storage145
 import channel_presets
@@ -51,7 +52,7 @@ def prepare_config(template,analysis,candidate):
              preview_time="0",position="50",mode="Full game + blurred background",
              zoom_on=False,slow_on=False,focus_points=[],camera_zoom_curve=[],
              hud_overlays="[]",captions="",hook="",hook_seconds="",builtin="None",
-             sfx="",extra_sounds="[]",creator_style=profile,ai_sound_mode="Automatic",
+             sfx="",extra_sounds="[]",visual_effects="[]",creator_style=profile,ai_sound_mode="Automatic",
              caption_position="Top")
     c.update(STYLES[profile])
     # Never carry a soundtrack from an unrelated clip unless the user selects it later.
@@ -74,6 +75,7 @@ def prepare_config(template,analysis,candidate):
             if end>t:
                 txt=sem["caption"].replace("|","/").replace("\n"," ")[:55]
                 c["captions"]=f"{t:.3f} | {end:.3f} | {txt}"
+    c["visual_effects"]=json.dumps(visual150.automatic(candidate,a,b-a,profile))
     if profile=="clean":c["ai_sound_mode"]="Manual";c["extra_sounds"]="[]"
     return c
 
@@ -189,6 +191,7 @@ def install(app,parent):
     app.combo(parent,8,"Creator style","creator_style",list(STYLES))
     ttk.Button(parent,text="Discover highlights • Creator workspace",style="Primary.TButton",
                command=lambda:open_workspace(app)).grid(row=9,column=0,columnspan=3,sticky="ew",pady=6)
+    ttk.Button(parent,text="Timed visual memes",command=lambda:visual150.open_editor(app)).grid(row=10,column=0,columnspan=3,sticky="ew",pady=3)
 
 def open_workspace(app):
     existing=getattr(app,"creator150_window",None)
