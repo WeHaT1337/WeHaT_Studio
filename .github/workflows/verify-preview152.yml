@@ -29,7 +29,8 @@ jobs:
           (cd dist && sha256sum -c *.sha256)
       - name: Test quality gates and HUD sample extraction
         run: |
-          python -m pip install pillow numpy
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update && sudo apt-get install -y ffmpeg; fi
+          python -m pip install 'pillow<13' numpy
           cp development/v1.5.1-preview2/test_quality152.py staging/app/
           (cd staging/app && python -m unittest -v test_quality152)
           ffmpeg -v error -f lavfi -i testsrc2=s=1280x720:r=15 -t 6 -c:v libx264 -y sample.mp4
