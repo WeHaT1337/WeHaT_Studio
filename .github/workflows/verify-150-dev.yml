@@ -97,7 +97,6 @@ jobs:
     timeout-minutes: 15
     env:
       WEHAT_UPDATE_TEST: '1'
-      LOCALAPPDATA: ${{ runner.temp }}\wehat-150-test-data
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
