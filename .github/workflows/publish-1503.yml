@@ -1,0 +1,99 @@
+name: Verify and publish WEHAT Studio v1.5.0.3
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-1503.yml'
+      - 'release/v1503/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: publish-1503
+  cancel-in-progress: false
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Baseline and dependencies
+        run: |
+          mkdir -p baseline
+          gh release download v1.5.0.2 --pattern WEHAT_Studio_v1.5.0.2.zip --dir baseline
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth ffmpeg
+          python -m pip install numpy pillow opencv-python-headless
+      - name: Build and verify update
+        run: |
+          python release/v1503/build.py baseline/WEHAT_Studio_v1.5.0.2.zip staging/app dist
+          (cd dist && sha256sum -c WEHAT_Studio_v1.5.0.3.zip.sha256)
+          python release/v1503/test_upgrade.py baseline/WEHAT_Studio_v1.5.0.2.zip dist/WEHAT_Studio_v1.5.0.3.zip
+      - name: Check Creator workspace and media analysis
+        run: |
+          xvfb-run -a -s '-screen 0 1600x1000x24' python release/v1503/test_creator.py staging/app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-hotfix
+          path: dist/
+          if-no-files-found: error
+  windows:
+    needs: linux
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-hotfix
+          path: dist
+      - name: Native Windows verification
+        shell: pwsh
+        run: |
+          mkdir baseline
+          gh release download v1.5.0.2 --pattern WEHAT_Studio_v1.5.0.2.zip --dir baseline
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $env:PATH += ";C:\ProgramData\chocolatey\bin"
+          }
+          python -m pip install numpy pillow opencv-python-headless
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python release/v1503/test_upgrade.py baseline/WEHAT_Studio_v1.5.0.2.zip dist/WEHAT_Studio_v1.5.0.3.zip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m zipfile -e dist/WEHAT_Studio_v1.5.0.3.zip staging/app
+          python release/v1503/test_creator.py staging/app
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  publish:
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-hotfix
+          path: dist
+      - name: Publish only tested archive
+        run: |
+          test "$(gh api repos/$GH_REPO/git/ref/heads/main --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(gh release view --json tagName --jq .tagName)" = v1.5.0.2
+          (cd dist && sha256sum -c WEHAT_Studio_v1.5.0.3.zip.sha256)
+          if gh release view v1.5.0.3 >/dev/null 2>&1; then exit 1; fi
+          gh release create v1.5.0.3 dist/WEHAT_Studio_v1.5.0.3.zip dist/WEHAT_Studio_v1.5.0.3.zip.sha256 --target "$GITHUB_SHA" --title "WEHAT Studio v1.5.0.3 — Creator Workspace Usability" --latest --notes-file release/v1503/NOTES.md
