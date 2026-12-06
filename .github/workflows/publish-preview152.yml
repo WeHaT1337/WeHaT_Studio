@@ -1,0 +1,81 @@
+name: Publish verified 1.5.1 preview 2
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'release/preview152/publish_test.py'
+      - '.github/workflows/publish-preview152.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: preview152-publication
+  cancel-in-progress: false
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      WEHAT_UPDATE_TEST: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: preview2-development-package
+          run-id: 47688381305
+          github-token: ${{ github.token }}
+          path: dist
+      - name: Test verified preview on Windows
+        shell: pwsh
+        run: |
+          mkdir baseline
+          gh release download v1.5.1-preview.1 --pattern WEHAT_Studio_v1.5.1-preview.1.zip --dir baseline
+          gh release download v1.5.0.4 --pattern WEHAT_Studio_v1.5.0.4.zip --dir baseline
+          python release/preview152/publish_test.py baseline/WEHAT_Studio_v1.5.1-preview.1.zip baseline/WEHAT_Studio_v1.5.0.4.zip dist/WEHAT_Studio_v1.5.1-preview.2.zip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install "pillow<13" numpy opencv-python-headless
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m zipfile -e dist/WEHAT_Studio_v1.5.1-preview.2.zip staging/app
+          Copy-Item development/v1.5.1-preview2/test_quality152.py staging/app/
+          Push-Location staging/app
+          python -m unittest -v test_quality152
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $env:PATH += ";C:\ProgramData\chocolatey\bin"
+          }
+          python release/preview151/test_gui.py staging/app
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  publish:
+    needs: windows
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: preview2-development-package
+          run-id: 47688381305
+          github-token: ${{ github.token }}
+          path: dist
+      - name: Publish preview only
+        run: |
+          test "$(gh api repos/$GH_REPO/git/ref/heads/main --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(gh release view --json tagName --jq .tagName)" = v1.5.0.4
+          test "$(gh api repos/$GH_REPO/actions/runs/47688381305 --jq .conclusion)" = success
+          (cd dist && sha256sum -c *.sha256)
+          if gh release view v1.5.1-preview.2 >/dev/null 2>&1; then exit 1; fi
+          gh release create v1.5.1-preview.2 dist/WEHAT_Studio_v1.5.1-preview.2.zip dist/WEHAT_Studio_v1.5.1-preview.2.zip.sha256 --target 44b9a1c621f756ef228fe0307a40ad0ff62a199d --prerelease --title "WEHAT Studio v1.5.1 Preview 2 — Continuous Evidence Review" --notes-file release/preview152/NOTES.md
