@@ -1,0 +1,51 @@
+name: Publish WEHAT Studio v1.5.0
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-150.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: publish-150
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - name: Confirm exact successful Linux and Windows validation and CPU inference
+        run: |
+          test "$(gh api repos/$GH_REPO/actions/runs/47675456010 --jq .conclusion)" = success
+          test "$(gh api repos/$GH_REPO/actions/runs/47675456010 --jq .head_sha)" = 9aaebe46fd7d0ecddcadf253c3ccf3d6042e7158
+          test "$(gh api repos/$GH_REPO/actions/runs/47674751589 --jq .conclusion)" = success
+          test "$(gh api repos/$GH_REPO/actions/artifacts/15998238049 --jq .digest)" = sha256:8f9a24656cc852c214c73bbde9ffe876abba307145d10e1f19f39b2622d65cfd
+      - name: Download exact tested artifact and stable baseline
+        run: |
+          mkdir -p staging/app baseline dist
+          gh run download 47675456010 --name wehat-150-internal-integration --dir staging/app
+          gh release download v1.4.9.5 --pattern WEHAT_Studio_v1.4.9.5.zip --dir baseline
+      - name: Verify and package stable update
+        run: |
+          python release/v150/package.py staging/app dist baseline/WEHAT_Studio_v1.4.9.5.zip
+          cd dist
+          sha256sum -c WEHAT_Studio_v1.5.0.zip.sha256
+      - name: Publish new stable release without replacing existing versions
+        run: |
+          test "$(gh api repos/$GH_REPO/git/ref/heads/main --jq .object.sha)" = "$GITHUB_SHA"
+          if gh release view v1.5.0 >/dev/null 2>&1; then
+            echo 'Release exists; refusing to overwrite.'
+            exit 1
+          fi
+          gh release create v1.5.0 dist/WEHAT_Studio_v1.5.0.zip dist/WEHAT_Studio_v1.5.0.zip.sha256 --target "$GITHUB_SHA" --title "WEHAT Studio v1.5.0 — Highlight Discovery & Creator Engine" --latest --notes-file release/v150/NOTES.md
+          gh release view v1.5.0 --json tagName,isDraft,isPrerelease,assets,url
