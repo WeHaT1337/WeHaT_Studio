@@ -1,0 +1,54 @@
+name: Verify 1.5.0 development
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'development/v1.5.0/**'
+      - '.github/workflows/verify-150-dev.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - name: Fetch and verify exact stable baseline
+        run: |
+          mkdir -p baseline
+          gh release download v1.4.9.5 --pattern WEHAT_Studio_v1.4.9.5.zip --dir baseline
+          echo '8b8e05f81c01eed1d6eebc151f5e27e6ce44a2a880816dc86af42dd5bc9e8ca5  baseline/WEHAT_Studio_v1.4.9.5.zip' | sha256sum -c
+      - name: Test discovery foundation
+        run: |
+          ffmpeg -version | head -n 1
+          cd development/v1.5.0
+          python -m py_compile highlights.py test_highlights.py
+          python -m unittest -v test_highlights
+      - name: Inspect baseline integration surface
+        run: |
+          python - <<'PY'
+          import ast, json, zipfile, hashlib
+          with zipfile.ZipFile('baseline/WEHAT_Studio_v1.4.9.5.zip') as z:
+              m=json.loads(z.read('package_manifest.json'))
+              assert m['version']=='1.4.9.5'
+              assert set(z.namelist())==set(m['files'])|{'package_manifest.json'}
+              for n,h in m['files'].items():
+                  assert hashlib.sha256(z.read(n)).hexdigest()==h,n
+              print('Verified baseline files:', ', '.join(m['files']))
+              for n in ('studio.py','audio1495.py','updater.py'):
+                  if n not in m['files']: continue
+                  t=ast.parse(z.read(n))
+                  print('Integration surface:',n)
+                  for node in t.body:
+                      if isinstance(node,ast.ClassDef):
+                          print(node.name,[(x.name,x.lineno) for x in node.body if isinstance(x,ast.FunctionDef)])
+                      elif isinstance(node,ast.FunctionDef):
+                          print(node.name,node.lineno)
+          PY
