@@ -1,0 +1,48 @@
+name: Publish WEHAT Studio v1.4.9.2
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-1492.yml'
+      - 'release/v1492/**'
+permissions:
+  contents: write
+concurrency:
+  group: publish-1492
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - name: Fetch and verify exact published baseline
+        run: |
+          mkdir -p baseline dist
+          gh release download v1.4.9.1 --pattern WEHAT_Studio_v1.4.9.1.zip --dir baseline
+          echo '4bbfd575dadca56635bb3f78e6a8f5d93b63b9f420ada574503ca3499e4f9dc2  baseline/WEHAT_Studio_v1.4.9.1.zip' | sha256sum -c
+      - name: Reconstruct and verify tested package
+        run: |
+          python release/v1492/build.py
+          cd dist
+          sha256sum -c WEHAT_Studio_v1.4.9.2.zip.sha256
+          echo '1931dbd9bf8553627de74c9755ef145a28cec7b635077772a73ca10bf872ac61  WEHAT_Studio_v1.4.9.2.zip' | sha256sum -c
+      - name: Publish stable release
+        run: |
+          if [ "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" != "$GITHUB_SHA" ]; then
+            echo "Main changed; refusing stale release."
+            exit 1
+          fi
+          if gh release view v1.4.9.2 >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite."
+            exit 1
+          fi
+          gh release create v1.4.9.2 dist/WEHAT_Studio_v1.4.9.2.zip dist/WEHAT_Studio_v1.4.9.2.zip.sha256 --target "$GITHUB_SHA" --title "WEHAT Studio v1.4.9.2 — Intelligent HUD & Occlusion" --latest --notes-file release/v1492/NOTES.md
