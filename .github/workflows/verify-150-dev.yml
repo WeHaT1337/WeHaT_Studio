@@ -25,13 +25,31 @@ jobs:
           mkdir -p baseline
           gh release download v1.4.9.5 --pattern WEHAT_Studio_v1.4.9.5.zip --dir baseline
           echo '8b8e05f81c01eed1d6eebc151f5e27e6ce44a2a880816dc86af42dd5bc9e8ca5  baseline/WEHAT_Studio_v1.4.9.5.zip' | sha256sum -c
+      - name: Install video tools
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
       - name: Test discovery foundation
         run: |
-          ffmpeg -version | head -n 1
           cd development/v1.5.0
-          python -m py_compile highlights.py test_highlights.py
-          python -m unittest -v test_highlights
+          python -m py_compile highlights.py test_highlights.py meme_audio.py test_meme_audio.py
+          python -m unittest -v test_highlights test_meme_audio
+      - name: Verify candidate meme pack
+        continue-on-error: true
+        run: |
+          python development/v1.5.0/meme_audio.py --fetch staging/meme-sounds
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: meme-sound-review
+          path: staging/meme-sounds/
+          if-no-files-found: ignore
       - name: Inspect baseline integration surface
+        if: always()
         run: |
           python - <<'PY'
           import ast, json, zipfile, hashlib
