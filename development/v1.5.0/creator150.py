@@ -291,14 +291,31 @@ def open_workspace(app):
         if not dialog.confirm(app,"Set up creator AI",
             "Install the separate local creator AI runtime and download pinned vision and speech models? This can use several GB of data and at least 15 GiB of free disk space. Gameplay stays on your computer. Existing tracking setup is not replaced.",action="Install"):return
         start_worker(lambda c,e:model_runtime150.setup(device,c,e),"setup")
-    def scan():
+    def scan(auto=False):
         p=path.get();pro=profile.get();m=model.get();sp=speech.get()
         try:n=int(count.get());r=int(rate.get())
         except ValueError:status.set("Choose a valid count and scan rate.");return
         paths=state["paths"] or ([p] if Path(p).is_file() else [])
         if not paths or any(not Path(x).is_file() for x in paths):status.set("Choose valid recordings.");return
+        if auto:
+            if not dialog.confirm(app,"Analyze and render",
+                f"Analyze {len(paths)} recording(s) and render up to {n} selected candidates per recording? Review all resulting clips before publishing. Without local vision, selections are activity-based only.",action="Analyze and render"):return
+            template=app.config_data()
+            options=app.tracking.options() if use_tracking.get() else None
+            p=DATA/"batches"/(uuid.uuid4().hex+".json")
+            state["batch"]=p
         state["result"]=None;state["rows"]=[];tree.delete(*tree.get_children())
-        start_worker(lambda c,e:discover_many(paths,pro,n,r,m,sp,e,c.is_set),"scan")
+        if auto:
+            def work(c,e):
+                results=discover_many(paths,pro,n,r,m,sp,e,c.is_set)
+                if c.is_set():raise InterruptedError("Cancelled")
+                selections=[(a,a["candidates"]) for a in results if a["candidates"]]
+                if not selections:raise ValueError("No suitable candidates. Nothing was rendered.")
+                create_batch_many(p,template,selections,options)
+                return process_batch(p,c,e)
+            start_worker(work,"batch")
+        else:
+            start_worker(lambda c,e:discover_many(paths,pro,n,r,m,sp,e,c.is_set),"scan")
     def selected():
         return [state["rows"][int(i)] for i in tree.selection()]
     def open_editor():
@@ -344,6 +361,9 @@ def open_workspace(app):
         if state["busy"]:
             state["cancel"].set();status.set("Stopping analysis or finishing the current render…");return
         top.grab_release();top.destroy()
+    quick=ttk.Frame(body);quick.pack(fill="x",pady=3)
+    go=ttk.Button(quick,text="Analyze and render automatically",style="Primary.TButton",command=lambda:scan(True));go.pack(side="left");controls.append(go)
+    ttk.Label(quick,text="  Local drafts only — inspect before upload.",style="Hint.TLabel").pack(side="left")
     for label,cb in (("Analyze recordings",scan),("Select all",lambda:tree.selection_set(tree.get_children())),("Open in editor",open_editor),
                      ("Render selected",batch),("Resume batch",resume),("Set up AI (NVIDIA)",lambda:setup_models("cuda")),("Set up AI (CPU)",lambda:setup_models("cpu"))):
         b=ttk.Button(buttons,text=label,command=cb);b.pack(side="left",padx=3);controls.append(b)

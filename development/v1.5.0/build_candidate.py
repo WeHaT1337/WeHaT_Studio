@@ -59,8 +59,8 @@ def build(base,staged,out):
     note="""1.5.0 — Highlight discovery and creator engine (internal verification)
 - Long-recording motion/audio candidate scan, cached ranking and review workspace.
 - Four staged CC0 recreated meme sounds; manual previews and contextual selection foundation.
-- Existing camera/export engine integration, creator profiles and resumable batch review.
-- Optional isolated creator AI setup with pinned local models, cancellable inference, conservative event-aware trimming and duplicate detection.\n- Advanced multi-segment timeline with manual trims, replays, freeze frames, speed changes, captions, sound effects, music and aspect presets.\n- Timed visual meme effects and local media overlays.
+- Existing camera/export engine integration, creator profiles, one-button analysis and local rendering, and resumable batch review.
+- Optional isolated creator AI setup with pinned local models, cancellable inference, conservative event-aware trimming and duplicate detection.\n- Advanced multi-segment timeline with manual trims, replays, freeze frames, speed changes, captions, sound effects, music and aspect presets.\n- Timed visual meme effects and local media overlays; word-active speech captions, per-channel styles and multiple recording queues.
 - Development verification only. Semantic accuracy, native Windows, real long footage, asset listening review and remaining roadmap features are not release-certified.
 
 """

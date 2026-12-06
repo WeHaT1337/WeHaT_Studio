@@ -1,24 +1,23 @@
 # WEHAT Studio 1.5.0 — consolidated development
-One stable release; no public beta sequence. 1.4.9.5 remains the stable update until the release gates pass.
+One stable release; no public beta sequence. Version 1.4.9.5 remains the published stable release until verified packaging.
 
 Goal: scan long recordings, rank useful moments, automatically edit entertaining vertical videos, and produce reviewable upload-ready outputs. Ten good candidates from a three-hour recording is a target, never a quota or a promise of views.
 
-## Workstreams and release gates
-- [ ] Licensed meme audio: preview, tags, gain, timing, repeat control, curated recognizable effects. Verify redistribution and video usage rights separately; do not bundle unlicensed recordings.
-- [ ] Captions: local speech recognition, word animation, context-based captions, safe placement, templates.
-- [ ] Visual memes: licensed overlays, video/GIF, shake, zoom, freeze, arrows, monochrome and safe placement.
-- [ ] Manual tools: trim, split, merge, ramps, replay, transitions, music, accurate timeline and undo.
-- [ ] Creator profiles: brainrot, funny, competitive, cinematic, clean; reusable channel settings and aspect presets.
-- [ ] Gameplay understanding: perspective, OCR, combat, success/failure, health, audio/visual context.
-- [ ] Comedy editor: contextual effects and captions, exact timing, abstention if uncertain.
-- [ ] Camera/HUD: reuse existing tracking, improve recovery, adaptive zoom, HUD exclusions and critical health behavior.
-- [ ] Retention: hooks, pacing, setup/payoff, endings, optional loops; no claims of guaranteed virality.
-- [ ] Long recording analysis: bounded-memory scan, cache, cancellation, candidate intervals, contextual boundaries. Initial signal discovery implemented; semantic verification and studio integration pending.
-- [ ] Ranking: skill, comedy, context, clarity, novelty, confidence and duplicate control. Initial motion/audio salience implemented; not semantic ranking.
-- [ ] Automatic editor: tracking, captions, audio/visual memes, transitions, output mix and review.
-- [ ] Batch production: job queue, review, export, naming, resume, cleanup.
-- [ ] Performance: CUDA/NVENC, profiling, bounded resource use, real long footage.
-- [ ] Stabilization: Windows, all perspectives, real exports, sync, UI, updater/rollback, changelog, neutral public branding.
+## Implementation and remaining validation
+- Meme audio: four pinned, CC0 recreated sounds (FAHHH, Vine Boom-style, Bruh, Metal Pipe); contextual selection with abstention and user-imported effects. Other requested original recordings not cleared for redistribution.
+- Captions: local speech recognition, word-active styling and contextual suggestions. Actual CPU inference passed; gameplay transcription and caption placement still need broader review.
+- Visual memes: timed built-in effects, local media overlays, manual editing and contextual suggestions. User-supplied media rights remain the user's responsibility.
+- Manual tools: multi-segment trim, split, merge, freeze, replay, speed ramps, music and undo. Advanced timeline is a separate fit/crop renderer; smart camera/HUD paths are not retained there.
+- Profiles: five editing styles and per-channel preferences, aspect presets.
+- Gameplay understanding: optional pinned vision runtime, perspective and event classification, semantic ranking. Actual CPU model output passed parsing; classification quality, generalized OCR and health detection remain unverified.
+- Comedy editor: contextual captions and sound/visual effects, confidence gating. Editorial judgment requires real footage review.
+- Camera/HUD: reuse existing tracking and HUD pipeline, optional visual subject seeds; fallback to full-frame on uncertain or unavailable tracking. Fresh CUDA and automatic subject identity verification outstanding.
+- Retention: conservative event-aware trimming and near-duplicate suppression. Automatic hook rewriting, narrative rearrangement and seamless looping are not implemented.
+- Long recording analysis: bounded-memory scan, cache, cancellation, multi-recording support, candidate selection. Real short recording and synthetic fixtures verified; representative three-hour gameplay validation pending.
+- Ranking: semantic editorial score plus motion/audio salience, confidence and duplicate control. Not a predictor of views.
+- Automatic editor and batch: one-button analyze/render, current renderer, contextual effects, captions, reviewable local output, persistent jobs and resume. No auto-upload.
+- Performance: reuse CUDA/NVENC options, vectorized activity scan, bounded model setup. No new GPU benchmark.
+- Stabilization: integration and CPU model CI passed. Native Windows installation and GUI checks added; actual hardware and diverse gameplay validation pending.
 
 ## Release safeguards
-No publishing workflow in this development step. CI must validate the pinned 1.4.9.5 baseline before integration. Actual game-independent content quality and native Windows operation need real test footage. Keep existing features intact. Do not equate heuristic activity with a funny moment or claim verified results not measured.
+Publish only after packaging and verification pass; report unimplemented and unverified items plainly. Never represent a heuristic candidate as a verified funny moment or promise virality.
