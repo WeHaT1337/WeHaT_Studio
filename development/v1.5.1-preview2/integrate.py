@@ -49,7 +49,7 @@ def apply(root):
     extra=ttk.Frame(quick);extra.pack(fill="x",pady=(2,0))
     for label,cb in (("Edit full clip",manual_clip),("Save AI diagnostics",diagnostics)):
         b=ttk.Button(extra,text=label,command=cb);b.pack(side="left",fill="x",expand=True,padx=2);controls.append(b)''')
-    edit("creator150.py",'                    status.set(f"{len(state[\\'rows\\'])} candidates; {sum(len(a.get(\\'rejected\\',[])) for a in v)} rejected by outcome review. Requested count is a maximum, not a quota.")',
+    edit("creator150.py",'                    status.set(f"{len(state[\'rows\'])} candidates; {sum(len(a.get(\'rejected\',[])) for a in v)} rejected by outcome review. Requested count is a maximum, not a quota.")',
          '''                    for analysis in v:
                         for j,r in enumerate(analysis.get("rejected",[])):
                             tree.insert("","end",iid=f"rejected-{uuid.uuid4().hex}",values=(Path(analysis["source"]).name,
