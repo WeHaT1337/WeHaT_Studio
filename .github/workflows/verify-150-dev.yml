@@ -90,3 +90,45 @@ jobs:
                       elif isinstance(node,ast.FunctionDef):
                           print(node.name,node.lineno)
           PY
+
+  windows:
+    needs: verify
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      WEHAT_UPDATE_TEST: '1'
+      LOCALAPPDATA: ${{ runner.temp }}\wehat-150-test-data
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: wehat-150-internal-integration
+          path: staging/app
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-baseline-review
+          path: baseline
+      - name: Install video tools and test dependencies
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $env:PATH += ";C:\ProgramData\chocolatey\bin"
+          }
+          ffmpeg -version
+          ffprobe -version
+          python -m pip install numpy pillow opencv-python-headless
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Native Windows package and updater smoke
+        run: python development/v1.5.0/test_native150.py staging/app baseline/WEHAT_Studio_v1.4.9.5.zip
+      - name: Native Windows renderer integration
+        shell: pwsh
+        run: |
+          Copy-Item development/v1.5.0/test_integrated150.py staging/app/
+          Set-Location staging/app
+          python -m unittest -v test_integrated150
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
