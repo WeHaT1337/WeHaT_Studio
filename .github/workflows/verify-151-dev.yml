@@ -1,0 +1,34 @@
+name: Verify 1.5.1 outcome review development
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'development/v1.5.1/**'
+      - '.github/workflows/verify-151-dev.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch current verified stable baseline
+        run: |
+          mkdir -p baseline staging/app
+          gh release download v1.5.0.2 --pattern WEHAT_Studio_v1.5.0.2.zip --dir baseline
+          echo 'd993e90e71ad64d2fc187c2716557654c7f7b08a5cb52d6f74a37322cdbf0ae2  baseline/WEHAT_Studio_v1.5.0.2.zip' | sha256sum -c
+          python -m zipfile -e baseline/WEHAT_Studio_v1.5.0.2.zip staging/app
+          python -m pip install pillow numpy
+      - name: Apply first development integration and run regressions
+        run: |
+          python development/v1.5.1/integrate.py staging/app
+          cp development/v1.5.1/test_quality151.py staging/app/
+          cd staging/app
+          python -m unittest -v test_quality151

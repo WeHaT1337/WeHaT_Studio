@@ -59,4 +59,9 @@ SCHEMA = 1''')
     go=ttk.Button(quick,text="Analyze and render automatically",style="Primary.TButton",command=lambda:scan(True));go.pack(fill="x");controls.append(go)''')
     edit(n,'    ttk.Button(buttons,text="Close",command=close).grid(row=2,column=3,sticky="ew",padx=3,pady=2)',
         '    ttk.Button(buttons,text="Close",command=close).grid(row=2,column=0,columnspan=4,sticky="ew",padx=3,pady=2)')
+    # Three columns give the longer action labels room at minimum width.
+    edit(n,'buttons.columnconfigure(i%4,weight=1);b=ttk.Button(buttons,text=label,command=cb);b.grid(row=i//4,column=i%4,sticky="ew",padx=3,pady=2);controls.append(b)',
+        'buttons.columnconfigure(i%3,weight=1);b=ttk.Button(buttons,text=label,command=cb);b.grid(row=i//3,column=i%3,sticky="ew",padx=3,pady=2);controls.append(b)')
+    edit(n,'stop.grid(row=1,column=3,sticky="ew",padx=3,pady=2)','stop.grid(row=2,column=1,sticky="ew",padx=3,pady=2)')
+    edit(n,'grid(row=2,column=0,columnspan=4,sticky="ew",padx=3,pady=2)','grid(row=2,column=2,sticky="ew",padx=3,pady=2)')
     return files
