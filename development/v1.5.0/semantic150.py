@@ -171,7 +171,13 @@ def transcribe_words(path,start,end,model_dir,ffmpeg="ffmpeg",device="cpu"):
         subprocess.run([ffmpeg,"-nostdin","-v","error","-ss",str(start),"-i",str(path),
             "-t",str(end-start),"-vn","-ac","1","-ar","16000","-y",str(wav)],check=True,timeout=120)
         model=WhisperModel(str(p),device=device,compute_type="int8" if device=="cpu" else "float16",local_files_only=True)
-        segments,_=model.transcribe(str(wav),word_timestamps=True,vad_filter=True,condition_on_previous_text=False)
+        # Feed decoded mono PCM directly: avoids PyAV API/version dependence.
+        import wave,numpy as np
+        with wave.open(str(wav),"rb") as audio:
+            if audio.getframerate()!=16000 or audio.getnchannels()!=1 or audio.getsampwidth()!=2:
+                raise RuntimeError("Unexpected speech audio format")
+            samples=np.frombuffer(audio.readframes(audio.getnframes()),dtype="<i2").astype(np.float32)/32768
+        segments,_=model.transcribe(samples,word_timestamps=True,vad_filter=True,condition_on_previous_text=False)
         words=[{"start":w.start,"end":w.end,"word":w.word} for s in segments for w in (s.words or [])]
     return word_captions(words,end-start)
 

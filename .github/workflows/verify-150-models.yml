@@ -26,6 +26,10 @@ jobs:
           python -m pip install --no-cache-dir transformers==4.57.6 faster-whisper==1.2.1 'pillow<13' 'numpy<3'
           sudo apt-get update
           sudo apt-get install -y ffmpeg espeak-ng
+      - uses: actions/cache@v4
+        with:
+          path: model-check
+          key: creator150-pinned-models-e2378df-ebe41f7
       - name: Download exact approved model revisions
         run: python development/v1.5.0/model_runtime150.py --download model-check
       - name: Offline real inference smoke
