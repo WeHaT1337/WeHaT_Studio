@@ -32,9 +32,10 @@ class TestProduction(unittest.TestCase):
                 "-c:a","aac","-y",str(src)],check=True)
             subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i",
                 "sine=frequency=800:sample_rate=48000:duration=0.5","-y",str(fx)],check=True)
-            p=plan(src);t=Timeline(p);t.split(0,3);t.adjust(1,speed=2,freeze=.5,grayscale=True)
+            p=plan(src);t=Timeline(p);t.split(0,3);t.adjust(1,speed=2,freeze=.5,grayscale=True,visual="shake")
             p=t.plan;p["captions"]=[{"start":.1,"end":1.5,"text":"WAIT FOR IT"}]
             p["effects"]=[{"sound":"test","start":1.0,"gain":.8}]
+            p["music"]=str(fx);p["music_gain"]=.1
             render_draft(p,out,{"test":{"path":fx,"duration":.5}},resolution=(360,640))
             duration,audio=probe(out)
             self.assertTrue(audio);self.assertAlmostEqual(duration,3.5,delta=.25)

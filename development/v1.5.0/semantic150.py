@@ -8,6 +8,7 @@ import math
 import subprocess
 from pathlib import Path
 from production import candidate_plan
+import retention150
 
 PERSPECTIVES=("first-person","third-person","top-down","unknown")
 KINDS=("fail","death","surprise","reveal","impact","chaos","awkward","success","danger")
@@ -118,6 +119,7 @@ def semantic_rank(analysis,backend,ffmpeg="ffmpeg",limit=10,progress=lambda a,b:
         row=dict(c)
         try:
             times,frames=sample_frames(analysis["source"],c["start"],c["end"],ffmpeg,cancel=cancel)
+            row["frame_hashes"]=[retention150.dhash(f) for f in frames]
             sem=parse_result(backend.infer(times,frames),times)
             row["semantic"]=sem
             d=sem["scores"];profile=analysis["profile"]
@@ -131,6 +133,7 @@ def semantic_rank(analysis,backend,ffmpeg="ffmpeg",limit=10,progress=lambda a,b:
         reviewed.append(row)
     progress(len(reviewed),len(reviewed))
     reviewed.sort(key=lambda c:(-c.get("editorial_score",c["score"]),c["start"]))
+    reviewed=retention150.deduplicate(reviewed)
     return {**analysis,"candidates":reviewed[:limit],"semantic_review":True}
 
 def word_captions(words,duration,max_words=4):

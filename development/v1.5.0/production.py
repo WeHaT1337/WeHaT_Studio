@@ -16,6 +16,7 @@ from meme_audio import select_effects
 
 SCHEMA=1
 ASPECTS={"vertical":(1080,1920),"horizontal":(1920,1080),"square":(1080,1080)}
+VISUALS=("none","shake","focus box","monochrome","fade")
 
 def number(value, lower, upper):
     x=float(value)
@@ -43,6 +44,7 @@ def validate(plan):
         number(s["speed"],.5,2)
         number(s.get("zoom",1),1,2.5)
         number(s.get("freeze",0),0,3)
+        if s.get("visual","none") not in VISUALS:raise ValueError("Invalid visual effect")
         if s.get("fit","fit") not in ("fit","crop"):
             raise ValueError("Invalid framing")
     length=output_duration(plan)
@@ -57,6 +59,10 @@ def validate(plan):
         if not isinstance(e["sound"],str) or not e["sound"]:
             raise ValueError("Invalid sound")
     if len(plan.get("effects",[]))>8:raise ValueError("Too many timed effects")
+    if plan.get("music"):
+        m=Path(plan["music"])
+        if not m.is_absolute() or not m.is_file() or m.suffix.lower() not in (".wav",".mp3",".ogg",".m4a",".flac",".aac"):raise ValueError("Choose local background music")
+        number(plan.get("music_gain",.15),0,1)
     return plan
 
 def candidate_plan(analysis,candidate,events=(),available=()):
@@ -97,16 +103,24 @@ class Timeline:
         def fn(p):
             a,b=p["segments"][i:i+2]
             if abs(a["end"]-b["start"])>1e-6 or a.get("freeze",0) or any(
-                a.get(k)!=b.get(k) for k in ("speed","zoom","fit","grayscale")):
+                a.get(k)!=b.get(k) for k in ("speed","zoom","fit","grayscale","visual")):
                 raise ValueError("Only adjacent segments with matching settings can be merged")
             p["segments"][i:i+2]=[{**b,"start":a["start"]}]
         self.change(fn)
+    def trim(self,i,start,end):
+        self.change(lambda p:p["segments"][i].update(start=start,end=end),retime=True)
+    def move(self,i,offset):
+        def fn(p):
+            j=i+offset
+            if not 0<=j<len(p["segments"]):raise ValueError("Already at boundary")
+            p["segments"][i],p["segments"][j]=p["segments"][j],p["segments"][i]
+        self.change(fn,retime=True)
     def delete(self,i):
         self.change(lambda p:p["segments"].pop(i),retime=True)
     def replay(self,i):
         self.change(lambda p:p["segments"].insert(i+1,copy.deepcopy(p["segments"][i])),retime=True)
     def adjust(self,i,**settings):
-        allowed={"speed","zoom","fit","grayscale","freeze"}
+        allowed={"speed","zoom","fit","grayscale","freeze","visual"}
         if not set(settings)<=allowed:raise ValueError("Unsupported edit")
         self.change(lambda p:p["segments"][i].update(settings),
                     retime=bool(set(settings)&{"speed","freeze"}))
@@ -194,6 +208,16 @@ def render_draft(plan,destination,assets=None,ffmpeg="ffmpeg",ffprobe="ffprobe",
             else:
                 vf+=f",scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2"
             if s.get("grayscale"):vf+=",hue=s=0"
+            visual=s.get("visual","none")
+            if visual=="shake":
+                sw=int(w*1.04)//2*2;sh=int(h*1.04)//2*2
+                vf+=f",scale={sw}:{sh},crop={w}:{h}:x='(in_w-out_w)/2+if(lt(t,0.6),(in_w-out_w)*0.4*sin(t*110),0)':y='(in_h-out_h)/2+if(lt(t,0.6),(in_h-out_h)*0.4*cos(t*90),0)'"
+            elif visual=="focus box":
+                vf+=",drawbox=x=iw*0.25:y=ih*0.35:w=iw*0.5:h=ih*0.3:color=red@0.9:t=5:enable='lt(t,1.5)'"
+            elif visual=="monochrome":vf+=",hue=s=0"
+            elif visual=="fade":
+                fade=min(.2,(d/speed)/4)
+                vf+=f",fade=t=in:st=0:d={fade},fade=t=out:st={d/speed-fade}:d={fade}"
             if freeze:vf+=f",tpad=stop_mode=clone:stop_duration={freeze}"
             vf+=f",setsar=1,fps={fps},format=yuv420p"
             cmd=[ffmpeg,"-nostdin","-v","error","-y","-ss",str(s["start"]),"-t",str(d),"-i",str(src)]
@@ -208,7 +232,13 @@ def render_draft(plan,destination,assets=None,ffmpeg="ffmpeg",ffprobe="ffprobe",
         cmd=[ffmpeg,"-nostdin","-v","error","-y","-i","base.mp4"]
         filters=[];ducks=[];labels=[]
         assets=assets or {}
-        for i,e in enumerate(plan.get("effects",[]),1):
+        bed="[0:a]";first=1
+        if plan.get("music"):
+            cmd+=["-stream_loop","-1","-i",str(Path(plan["music"]).resolve())]
+            filters.append(f"[1:a]aresample=48000,aformat=channel_layouts=stereo,volume={plan.get('music_gain',.15)},atrim=duration={output_duration(plan)}[music]")
+            filters.append("[0:a][music]amix=inputs=2:duration=first:normalize=0[bed]")
+            bed="[bed]";first=2
+        for i,e in enumerate(plan.get("effects",[]),first):
             if e["sound"] not in assets:raise ValueError("Missing approved effect "+e["sound"])
             item=assets[e["sound"]]
             path=Path(item["path"]).resolve()
@@ -219,8 +249,11 @@ def render_draft(plan,destination,assets=None,ffmpeg="ffmpeg",ffprobe="ffprobe",
             labels.append(f"[s{i}]")
             ducks.append(f"volume=.55:enable='between(t,{e['start']},{e['start']+effect_len})'")
         if labels:
-            filters.insert(0,"[0:a]"+",".join(ducks)+"[game]")
+            filters.append(bed+",".join(ducks)+"[game]")
             filters.append("[game]"+"".join(labels)+f"amix=inputs={len(labels)+1}:duration=first:normalize=0,alimiter=limit=.9[aout]")
+            cmd+=["-filter_complex",";".join(filters),"-map","0:v:0","-map","[aout]"]
+        elif plan.get("music"):
+            filters.append(bed+"alimiter=limit=.9[aout]")
             cmd+=["-filter_complex",";".join(filters),"-map","0:v:0","-map","[aout]"]
         else:cmd+=["-map","0:v:0","-map","0:a:0"]
         if plan.get("captions"):

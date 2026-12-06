@@ -36,8 +36,8 @@ jobs:
       - name: Test discovery foundation
         run: |
           cd development/v1.5.0
-          python -m py_compile highlights.py test_highlights.py meme_audio.py test_meme_audio.py production.py test_production.py semantic150.py test_semantic150.py visual150.py test_visual150.py
-          python -m unittest -v test_highlights test_meme_audio test_production test_semantic150 test_visual150
+          python -m py_compile highlights.py test_highlights.py meme_audio.py test_meme_audio.py production.py test_production.py semantic150.py test_semantic150.py visual150.py test_visual150.py retention150.py test_retention150.py advanced150.py
+          python -m unittest -v test_highlights test_meme_audio test_production test_semantic150 test_visual150 test_retention150
       - name: Verify candidate meme pack
         run: |
           python development/v1.5.0/meme_audio.py --fetch staging/meme-sounds

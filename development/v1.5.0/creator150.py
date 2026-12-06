@@ -16,6 +16,7 @@ import highlights
 import meme_audio
 import semantic150
 import visual150
+import retention150
 import shorts_engine as engine
 import storage145
 import channel_presets
@@ -93,6 +94,7 @@ def discover(path,profile,count,rate,model_dir="",speech_model="",progress=lambd
             analysis=semantic150.semantic_rank(analysis,backend,ffmpeg,count,
                 lambda i,n:progress("semantic review",i/max(1,n)),cancel)
         finally:backend.close()
+        analysis=retention150.refine(analysis)
     if speech_model:
         for i,row in enumerate(analysis["candidates"]):
             if cancel():raise InterruptedError("Cancelled")
@@ -191,7 +193,10 @@ def install(app,parent):
     app.combo(parent,8,"Creator style","creator_style",list(STYLES))
     ttk.Button(parent,text="Discover highlights • Creator workspace",style="Primary.TButton",
                command=lambda:open_workspace(app)).grid(row=9,column=0,columnspan=3,sticky="ew",pady=6)
-    ttk.Button(parent,text="Timed visual memes",command=lambda:visual150.open_editor(app)).grid(row=10,column=0,columnspan=3,sticky="ew",pady=3)
+    tools=ttk.Frame(parent);tools.grid(row=10,column=0,columnspan=3,sticky="ew",pady=3)
+    import advanced150
+    ttk.Button(tools,text="Timed visual memes",command=lambda:visual150.open_editor(app)).pack(side="left",fill="x",expand=True,padx=2)
+    ttk.Button(tools,text="Advanced timeline",command=lambda:advanced150.open_editor(app)).pack(side="left",fill="x",expand=True,padx=2)
 
 def open_workspace(app):
     existing=getattr(app,"creator150_window",None)

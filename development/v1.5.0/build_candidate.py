@@ -22,7 +22,7 @@ def build(base,staged,out):
         x=f[name].decode("utf-8")
         if x.count(a)!=1:raise ValueError("Expected unique integration anchor: "+name+" "+a[:60])
         f[name]=x.replace(a,b,1).encode()
-    for n in ("highlights.py","meme_audio.py","production.py","semantic150.py","creator150.py","visual150.py"):
+    for n in ("highlights.py","meme_audio.py","production.py","semantic150.py","creator150.py","visual150.py","advanced150.py","retention150.py"):
         f[n]=(ROOT/n).read_bytes()
     manifest=json.loads((staged/"manifest.json").read_text())
     for key,(name,source_hash,wav_hash) in SOUNDS.items():
@@ -40,6 +40,8 @@ def build(base,staged,out):
     replace("studio.py","workspace143.clip_page(self,self.tabs[0])","workspace143.clip_page(self,self.tabs[0]);creator150.install(self,self.tabs[0])")
     replace("shorts_engine.py","        look=quality.color_filter(cfg)",
         "        import visual150\n        label,idx=visual150.apply(cfg,filters,cmd,label,idx,duration,t if preview else None)\n        look=quality.color_filter(cfg)")
+    replace("studio.py","self.vars['extra_sounds'].set('[]');self.zoom.set(False)", "self.vars['extra_sounds'].set('[]');self.vars['visual_effects'].set('[]');self.zoom.set(False)")
+    replace("preview_cache145.py","            values['_sound_inputs']=custom", "            values['_sound_inputs']=custom\n            import visual150\n            media=[]\n            for row in visual150.rows(values.get('visual_effects','[]'),float('inf')):\n                if row.get('path'):\n                    p=Path(row['path']);s=p.stat();media.append((str(p),s.st_size,s.st_mtime_ns,s.st_ctime_ns))\n            values['_visual_inputs']=media")
     replace("audio1495.py","    return select(candidates,duration,existing)",
         """    style=cfg.get('creator_style','competitive')
     if style=='clean':return []
@@ -55,7 +57,7 @@ def build(base,staged,out):
 - Long-recording motion/audio candidate scan, cached ranking and review workspace.
 - Four staged CC0 recreated meme sounds; manual previews and contextual selection foundation.
 - Existing camera/export engine integration, creator profiles and resumable batch review.
-- Local optional vision/speech adapters and advanced draft timeline foundation.
+- Local optional vision/speech adapters, conservative event-aware trimming and duplicate detection.\n- Advanced multi-segment timeline with manual trims, replays, freeze frames, speed changes, captions, sound effects, music and aspect presets.\n- Timed visual meme effects and local media overlays.
 - Development verification only. Semantic accuracy, native Windows, real long footage, asset listening review and remaining roadmap features are not release-certified.
 
 """
