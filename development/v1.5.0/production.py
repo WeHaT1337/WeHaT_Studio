@@ -139,8 +139,13 @@ Style: Default,Arial,{max(24,int(w*.05))},&H00FFFFFF,&H000000FF,&H00000000,&H640
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
-    lines=[f"Dialogue: 0,{ass_time(c['start'])},{ass_time(c['end'])},Default,,0,0,0,,{ass_text(c['text'])}"
-           for c in captions]
+    def styled(c):
+        words=c["text"].split()
+        active=c.get("active")
+        if isinstance(active,int) and 0<=active<len(words):
+            return " ".join((r"{\c&H0000FFFF&\fscx110\fscy110}"+ass_text(w)+r"{\r}") if i==active else ass_text(w) for i,w in enumerate(words))
+        return ass_text(c["text"])
+    lines=[f"Dialogue: 0,{ass_time(c['start'])},{ass_time(c['end'])},Default,,0,0,0,,{styled(c)}" for c in captions]
     Path(path).write_text(header+"\n".join(lines)+"\n",encoding="utf-8")
 
 def run(cmd,cwd=None,cancel=lambda:False):
