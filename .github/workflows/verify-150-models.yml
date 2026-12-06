@@ -1,0 +1,61 @@
+name: Verify 1.5.0 local model runtime
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/verify-150-models.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  models:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      HF_HUB_DISABLE_XET: '1'
+      OMP_NUM_THREADS: '4'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install local CPU test runtime
+        run: |
+          python -m pip install --no-cache-dir torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install --no-cache-dir transformers==4.57.6 faster-whisper==1.2.1 'pillow<13' 'numpy<3'
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg espeak-ng
+      - name: Download exact approved model revisions
+        run: python development/v1.5.0/model_runtime150.py --download model-check
+      - name: Offline real inference smoke
+        env:
+          HF_HUB_OFFLINE: '1'
+          TRANSFORMERS_OFFLINE: '1'
+        run: |
+          PYTHONPATH=development/v1.5.0 python - <<'PY'
+          import json,subprocess,tempfile,time
+          from pathlib import Path
+          from PIL import Image,ImageDraw
+          from semantic150 import LocalVision,parse_result,transcribe_words
+          im=Image.new('RGB',(320,180),'#182d48')
+          d=ImageDraw.Draw(im);d.rectangle((105,55,215,155),fill='#f9b530')
+          d.text((12,12),'TEST FRAME',fill='white')
+          model=LocalVision('model-check/vision','cpu')
+          t=time.monotonic()
+          try:
+              raw=model.infer([0],[im],'Return only a JSON object with perspective unknown, confidence 0, summary describing visible color, empty scores, events and caption.')
+              print('Vision generated',len(raw),'characters in',round(time.monotonic()-t,2),'seconds')
+              parsed=parse_result(raw,[0])
+              assert isinstance(parsed['events'],list)
+              print('Vision JSON parse passed')
+          finally:model.close()
+          with tempfile.TemporaryDirectory() as td:
+              wav=Path(td)/'speech.wav';mp4=Path(td)/'speech.mp4'
+              subprocess.run(['espeak-ng','-s','135','-w',str(wav),'This is a simple test of local speech recognition.'],check=True)
+              subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','color=black:s=320x180:r=15','-i',str(wav),'-shortest','-c:v','libx264','-c:a','aac','-y',str(mp4)],check=True)
+              dur=float(subprocess.check_output(['ffprobe','-v','error','-show_entries','format=duration','-of','csv=p=0',str(mp4)]))
+              words=transcribe_words(mp4,0,dur,'model-check/speech')
+              assert words and all(0<=r['start']<r['end']<=dur for r in words)
+              print('Speech word captions:',words)
+          PY
