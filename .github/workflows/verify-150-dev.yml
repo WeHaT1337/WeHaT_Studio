@@ -39,7 +39,6 @@ jobs:
           python -m py_compile highlights.py test_highlights.py meme_audio.py test_meme_audio.py production.py test_production.py semantic150.py test_semantic150.py
           python -m unittest -v test_highlights test_meme_audio test_production test_semantic150
       - name: Verify candidate meme pack
-        continue-on-error: true
         run: |
           python development/v1.5.0/meme_audio.py --fetch staging/meme-sounds
       - uses: actions/upload-artifact@v4
@@ -54,6 +53,21 @@ jobs:
           name: verified-baseline-review
           path: baseline/WEHAT_Studio_v1.4.9.5.zip
           if-no-files-found: error
+      - name: Assemble internal integration candidate
+        run: |
+          python development/v1.5.0/build_candidate.py baseline/WEHAT_Studio_v1.4.9.5.zip staging/meme-sounds staging/app
+      - name: Test existing renderer integration
+        run: |
+          python -m pip install numpy pillow opencv-python-headless
+          cp development/v1.5.0/test_integrated150.py staging/app/
+          cd staging/app
+          python -m unittest -v test_integrated150
+          rm test_integrated150.py
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: wehat-150-internal-integration
+          path: staging/app/
       - name: Inspect baseline integration surface
         if: always()
         run: |
