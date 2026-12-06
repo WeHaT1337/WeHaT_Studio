@@ -1,0 +1,112 @@
+name: Verify and publish WEHAT Studio v1.5.0.2
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-1502.yml'
+      - 'release/v1502/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: publish-1502
+  cancel-in-progress: false
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Baseline and dependencies
+        run: |
+          mkdir -p baseline
+          gh release download v1.5.0.1 --pattern WEHAT_Studio_v1.5.0.1.zip --dir baseline
+          gh release download v1.5.0 --pattern WEHAT_Studio_v1.5.0.zip --dir baseline
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth ffmpeg
+          python -m pip install numpy pillow opencv-python-headless
+          python -m zipfile -e baseline/WEHAT_Studio_v1.5.0.zip baseline/app
+      - name: Build and verify update
+        run: |
+          python release/v1502/build.py baseline/WEHAT_Studio_v1.5.0.1.zip baseline/WEHAT_Studio_v1.5.0.zip staging/app dist
+          (cd dist && sha256sum -c WEHAT_Studio_v1.5.0.2.zip.sha256)
+          python release/v1502/test_upgrade.py baseline/WEHAT_Studio_v1.5.0.1.zip dist/WEHAT_Studio_v1.5.0.2.zip
+      - name: Studio+ resize comparison
+        run: |
+          xvfb-run -a -s '-screen 0 1600x1000x24' python release/v1501/test_resize.py baseline/app before.json
+          xvfb-run -a -s '-screen 0 1600x1000x24' python release/v1501/test_resize.py staging/app after.json
+          xvfb-run -a -s '-screen 0 1600x1000x24' python release/v1502/test_rounded.py staging/app
+          python -c "import json; a=json.load(open('before.json')); b=json.load(open('after.json')); assert b['median_ms'] < a['median_ms']*.7, (a,b)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-hotfix
+          path: dist/
+          if-no-files-found: error
+  windows:
+    needs: linux
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-hotfix
+          path: dist
+      - name: Native Windows resize and update verification
+        shell: pwsh
+        run: |
+          mkdir baseline
+          gh release download v1.5.0.1 --pattern WEHAT_Studio_v1.5.0.1.zip --dir baseline
+          gh release download v1.5.0 --pattern WEHAT_Studio_v1.5.0.zip --dir baseline
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $env:PATH += ";C:\ProgramData\chocolatey\bin"
+          }
+          python -m pip install numpy pillow opencv-python-headless
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python release/v1502/test_upgrade.py baseline/WEHAT_Studio_v1.5.0.1.zip dist/WEHAT_Studio_v1.5.0.2.zip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m zipfile -e baseline/WEHAT_Studio_v1.5.0.zip baseline/app
+          python -m zipfile -e dist/WEHAT_Studio_v1.5.0.2.zip staging/app
+          python release/v1501/test_resize.py baseline/app before.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python release/v1501/test_resize.py staging/app after.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python release/v1502/test_rounded.py staging/app
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -c "import json; a=json.load(open('before.json')); b=json.load(open('after.json')); assert b['median_ms'] < a['median_ms']*.85, (a,b)"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  publish:
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-hotfix
+          path: dist
+      - name: Publish only tested archive
+        run: |
+          test "$(gh api repos/$GH_REPO/git/ref/heads/main --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(gh release view --json tagName --jq .tagName)" = v1.5.0.1
+          (cd dist && sha256sum -c WEHAT_Studio_v1.5.0.2.zip.sha256)
+          if gh release view v1.5.0.2 >/dev/null 2>&1; then exit 1; fi
+          gh release create v1.5.0.2 dist/WEHAT_Studio_v1.5.0.2.zip dist/WEHAT_Studio_v1.5.0.2.zip.sha256 --target "$GITHUB_SHA" --title "WEHAT Studio v1.5.0.2 — Rounded Studio+ Rendering" --latest --notes-file release/v1502/NOTES.md
