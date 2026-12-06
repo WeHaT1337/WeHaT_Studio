@@ -1,0 +1,51 @@
+name: Neutral release descriptions
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/neutral-release-descriptions.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  edit-descriptions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Edit existing release descriptions only
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, subprocess, tempfile
+          from pathlib import Path
+          edits = [
+              ('Real Vayne source', 'Real top-down gameplay source'),
+              ('Original Vayne reference clip', 'Original top-down gameplay reference clip'),
+              ('Vayne recording', 'top-down gameplay recording'),
+              ('reference Zeri frame', 'reference gameplay frame'),
+              ('Configurable gameplay HUD overlays for League of Legends, Roblox and Minecraft, plus custom regions.', 'Configurable gameplay HUD overlays for top-down, third-person and first-person gameplay, plus custom regions.'),
+              ('League scoreboard', 'MOBA scoreboard'),
+              ('Minecraft motion framing', 'First-person motion framing'),
+              ('AI-powered third-person tracking for Roblox.', 'AI-powered third-person gameplay tracking.'),
+              ('Combat-aware champion tracking for League of Legends.', 'Combat-aware top-down character tracking.'),
+              ('Experimental first-person intelligent framing for Minecraft.', 'Experimental first-person intelligent framing.'),
+              ('League KDA, CS and timer overlays.', 'MOBA KDA, CS and timer overlays.'),
+              ('Minecraft motion-based framing', 'First-person motion-based framing'),
+          ]
+          for tag in ('v1.4.0','v1.4.1','v1.4.9.1','v1.4.9.2','v1.4.9.4','v1.4.9.5'):
+              old = json.loads(subprocess.check_output(['gh','release','view',tag,'--json','body'], text=True))['body']
+              new = old
+              for a,b in edits:
+                  new = new.replace(a,b)
+              if new != old:
+                  with tempfile.TemporaryDirectory() as d:
+                      p=Path(d)/'notes.md'
+                      p.write_bytes(new.encode('utf-8'))
+                      subprocess.run(['gh','release','edit',tag,'--notes-file',str(p)],check=True)
+                  actual=json.loads(subprocess.check_output(['gh','release','view',tag,'--json','body'],text=True))['body']
+                  assert actual.strip()==new.strip(), tag
+              print(tag, 'verified')
+          PY
