@@ -1,0 +1,47 @@
+name: Verify 1.5.1 preview 2
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'development/v1.5.1-preview2/**'
+      - 'release/preview152/**'
+      - '.github/workflows/verify-preview152.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch and verify exact preview baseline
+        run: |
+          mkdir -p baseline
+          gh release download v1.5.1-preview.1 --pattern WEHAT_Studio_v1.5.1-preview.1.zip --dir baseline
+          python release/preview152/build.py baseline/WEHAT_Studio_v1.5.1-preview.1.zip staging/app dist
+          (cd dist && sha256sum -c *.sha256)
+      - name: Test quality gates and HUD sample extraction
+        run: |
+          python -m pip install pillow numpy
+          cp development/v1.5.1-preview2/test_quality152.py staging/app/
+          (cd staging/app && python -m unittest -v test_quality152)
+          ffmpeg -v error -f lavfi -i testsrc2=s=1280x720:r=15 -t 6 -c:v libx264 -y sample.mp4
+          PYTHONPATH=staging/app python - <<'PY'
+          import quality152
+          frames=list(quality152.hud_frames('sample.mp4',0,6))
+          assert len(frames)==6, len(frames)
+          assert all(im.width==960 for _,im in frames)
+          print("Actual FFmpeg HUD extraction passed",len(frames))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview2-development-package
+          path: dist/
+          if-no-files-found: error
