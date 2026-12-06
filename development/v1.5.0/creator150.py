@@ -17,6 +17,7 @@ import meme_audio
 import semantic150
 import visual150
 import retention150
+import model_runtime150
 import shorts_engine as engine
 import storage145
 import channel_presets
@@ -87,21 +88,8 @@ def discover(path,profile,count,rate,model_dir="",speech_model="",progress=lambd
     sig=signature(path)
     analysis=highlights.analyze(path,cache,profile,min(100,count*3) if model_dir else count,
         rate,ffmpeg,ffprobe,lambda stage,p:progress(stage,p),cancel)
-    if model_dir and analysis["candidates"]:
-        progress("loading local vision model",0)
-        backend=semantic150.LocalVision(model_dir)
-        try:
-            analysis=semantic150.semantic_rank(analysis,backend,ffmpeg,count,
-                lambda i,n:progress("semantic review",i/max(1,n)),cancel)
-        finally:backend.close()
-        analysis=retention150.refine(analysis)
-    if speech_model:
-        for i,row in enumerate(analysis["candidates"]):
-            if cancel():raise InterruptedError("Cancelled")
-            progress("local speech captions",i/max(1,len(analysis["candidates"])))
-            try:
-                row["speech"]=semantic150.transcribe_words(path,row["start"],row["end"],speech_model,ffmpeg)
-            except (ValueError,RuntimeError,ImportError,OSError) as exc:row["speech_error"]=str(exc)[:180]
+    if model_dir or speech_model:
+        analysis=model_runtime150.review(analysis,model_dir,speech_model,ffmpeg,count,progress,cancel)
     if signature(path)!=sig:raise ValueError("Source changed during discovery")
     analysis["signature"]=sig
     return analysis
@@ -120,10 +108,14 @@ def prepare_camera(cfg,candidate,options,cancel,progress=lambda _:None):
     choices=[r for r in tracking140.RATES if r<=cap and r<=opt["rate"]]
     if not choices:return cfg,"Clip exceeds tracking sample budget"
     opt["rate"]=max(choices)
+    roi=None
     if opt["profile"]!="First-person" and opt["mode"] not in ("AI model","SAM 2.1 + detector"):
-        return cfg,"Full-frame fallback; automatic subject model not configured"
+        seed=candidate.get("subject_seed",{})
+        if opt["mode"]=="SAM 2.1 (box)" and opt.get("model") and abs(float(seed.get("time",-1))-float(cfg["start"]))<.02:
+            roi=seed.get("box")
+        if not roi:return cfg,"Full-frame fallback; no verified automatic subject seed or detector"
     try:
-        s=tracking140.spec(cfg["source"],cfg["start"],cfg["end"],meta["width"],meta["height"],opt)
+        s=tracking140.spec(cfg["source"],cfg["start"],cfg["end"],meta["width"],meta["height"],opt,roi)
         result,_=tracking140.analyze(s,cancel,progress,preview=False)
         if cancel.is_set():raise InterruptedError("Cancelled")
         out=tracking140.apply_config(cfg,result)
@@ -210,7 +202,8 @@ def open_workspace(app):
     path=tk.StringVar(master=top,value=app.vars["source"].get())
     profile=tk.StringVar(master=top,value=app.vars["creator_style"].get())
     count=tk.StringVar(master=top,value="10");rate=tk.StringVar(master=top,value="2")
-    model=tk.StringVar(master=top,value="");speech=tk.StringVar(master=top,value="")
+    managed=model_runtime150.configured() or {}
+    model=tk.StringVar(master=top,value=managed.get("vision",""));speech=tk.StringVar(master=top,value=managed.get("speech",""))
     use_tracking=tk.BooleanVar(master=top,value=True)
     status=tk.StringVar(master=top,value="Choose a full recording. Results are candidates, not predicted views.")
     state={"result":None,"busy":False,"cancel":threading.Event(),"batch":None}
@@ -255,6 +248,11 @@ def open_workspace(app):
             try:mailbox.put((kind,fn(cancel,emit)))
             except Exception as exc:mailbox.put(("error",str(exc)))
         threading.Thread(target=work,daemon=True).start()
+    def setup_models(device):
+        if state["busy"]:return
+        if not dialog.confirm(app,"Set up creator AI",
+            "Install the separate local creator AI runtime and download pinned vision and speech models? This can use several GB of data and at least 15 GiB of free disk space. Gameplay stays on your computer. Existing tracking setup is not replaced.",action="Install"):return
+        start_worker(lambda c,e:model_runtime150.setup(device,c,e),"setup")
     def scan():
         p=path.get();pro=profile.get();m=model.get();sp=speech.get()
         try:n=int(count.get());r=int(rate.get())
@@ -305,7 +303,7 @@ def open_workspace(app):
             state["cancel"].set();status.set("Stopping analysis or finishing the current render…");return
         top.grab_release();top.destroy()
     for label,cb in (("Analyze recording",scan),("Open in editor",open_editor),
-                     ("Render selected",batch),("Resume batch",resume)):
+                     ("Render selected",batch),("Resume batch",resume),("Set up AI (NVIDIA)",lambda:setup_models("cuda")),("Set up AI (CPU)",lambda:setup_models("cpu"))):
         b=ttk.Button(buttons,text=label,command=cb);b.pack(side="left",padx=3);controls.append(b)
     stop=ttk.Button(buttons,text="Stop",command=lambda:state["cancel"].set(),state="disabled");stop.pack(side="left",padx=3)
     ttk.Button(buttons,text="Close",command=close).pack(side="right")
@@ -324,6 +322,11 @@ def open_workspace(app):
                             c.get("editorial_score",c["score"]),sem.get("perspective","unverified"),
                             sem.get("summary",c["reason"])))
                     status.set(f"{len(v['candidates'])} candidates; review before export. "+("Cached scan." if v["cached"] else "New scan."))
+                elif k=="setup":
+                    change_busy(False)
+                    if v:
+                        model.set(v["vision"]);speech.set(v["speech"]);status.set("Creator AI installed. Analyze a recording to use the local models.")
+                    else:status.set("Creator AI setup could not be verified.")
                 elif k=="batch":
                     change_busy(False);jobs=v["jobs"];done=sum(j["state"]=="done" for j in jobs)
                     status.set(f"{done}/{len(jobs)} rendered; inspect outputs and remaining jobs. Queue: {state['batch']}")

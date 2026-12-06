@@ -92,18 +92,18 @@ class LocalVision:
             torch_dtype=torch.bfloat16 if self.device=="cuda" and torch.cuda.is_bf16_supported() else
                 torch.float16 if self.device=="cuda" else torch.float32,
             attn_implementation="sdpa").to(self.device).eval()
-    def infer(self,times,frames):
+    def infer(self,times,frames,prompt=PROMPT):
         # Use locally provided PIL frames only. Model responses are never executable.
         content=[]
         for i,(t,im) in enumerate(zip(times,frames)):
             content += [{"type":"text","text":f"Frame {i}, source time {t:.3f}s"},
                         {"type":"image","image":im}]
-        content += [{"type":"text","text":PROMPT}]
+        content += [{"type":"text","text":prompt}]
         messages=[{"role":"user","content":content}]
         inputs=self.processor.apply_chat_template(messages,tokenize=True,add_generation_prompt=True,
                 return_dict=True,return_tensors="pt").to(self.device)
         with self.torch.inference_mode():
-            output=self.model.generate(**inputs,max_new_tokens=384,do_sample=False)
+            output=self.model.generate(**inputs,max_new_tokens=512,do_sample=False)
         trimmed=[o[len(i):] for i,o in zip(inputs.input_ids,output)]
         return self.processor.batch_decode(trimmed,skip_special_tokens=True,
             clean_up_tokenization_spaces=False)[0]
@@ -174,3 +174,42 @@ def transcribe_words(path,start,end,model_dir,ffmpeg="ffmpeg",device="cpu"):
         segments,_=model.transcribe(str(wav),word_timestamps=True,vad_filter=True,condition_on_previous_text=False)
         words=[{"start":w.start,"end":w.end,"word":w.word} for s in segments for w in (s.words or [])]
     return word_captions(words,end-start)
+
+SEED_PROMPT="""Find the player-controlled character in the given gameplay frame only.
+If visible and unambiguous in third-person or top-down gameplay, return a tight
+rectangle around their body, not the HUD, in normalized coordinates from 0 to 1000.
+Do not guess identity from a health bar alone. If uncertain, occluded, first-person,
+or a menu is visible, return {"confidence":0,"box":null}.
+Return only {"confidence":0.0,"box":[left,top,right,bottom]}."""
+
+def parse_seed(raw):
+    s=raw.strip()
+    if s.startswith("\x60\x60\x60"):
+        s=s.split("\n",1)[-1].rsplit("\x60\x60\x60",1)[0].strip()
+    x=json.loads(s)
+    if bounded(x.get("confidence",0),0,1)<.9:return None
+    box=x.get("box")
+    if not isinstance(box,list) or len(box)!=4:return None
+    l,t,r,b=[bounded(v,0,1000)/1000 for v in box]
+    area=(r-l)*(b-t)
+    if not 0<=l<r<=1 or not 0<=t<b<=1 or not .00015<=area<=.18 or min(r-l,b-t)<.008:
+        return None
+    return [l,t,r,b]
+
+def seed_candidates(analysis,backend,ffmpeg="ffmpeg",progress=lambda *_:None,cancel=lambda:False):
+    from PIL import Image
+    import io
+    for i,c in enumerate(analysis["candidates"]):
+        if cancel():raise InterruptedError("Cancelled")
+        if c.get("semantic",{}).get("perspective") not in ("third-person","top-down"):continue
+        progress(i+1,len(analysis["candidates"]))
+        t=c["start"]
+        try:
+            raw=subprocess.check_output([ffmpeg,"-nostdin","-v","error","-ss",str(t),"-i",analysis["source"],
+                "-frames:v","1","-vf","scale=960:540:force_original_aspect_ratio=decrease","-f","image2pipe","-vcodec","mjpeg","-threads","1","pipe:1"],timeout=25)
+            with Image.open(io.BytesIO(raw)) as im:
+                box=parse_seed(backend.infer([t],[im.convert("RGB")],SEED_PROMPT))
+            if box:c["subject_seed"]={"time":t,"box":box,"source":"local visual proposal; tracking review required"}
+        except (ValueError,TypeError,KeyError,AttributeError,RuntimeError,subprocess.SubprocessError) as exc:
+            c["seed_error"]=str(exc)[:180]
+    return analysis

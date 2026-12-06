@@ -22,7 +22,7 @@ def build(base,staged,out):
         x=f[name].decode("utf-8")
         if x.count(a)!=1:raise ValueError("Expected unique integration anchor: "+name+" "+a[:60])
         f[name]=x.replace(a,b,1).encode()
-    for n in ("highlights.py","meme_audio.py","production.py","semantic150.py","creator150.py","visual150.py","advanced150.py","retention150.py"):
+    for n in ("highlights.py","meme_audio.py","production.py","semantic150.py","creator150.py","visual150.py","advanced150.py","retention150.py","model_runtime150.py"):
         f[n]=(ROOT/n).read_bytes()
     manifest=json.loads((staged/"manifest.json").read_text())
     for key,(name,source_hash,wav_hash) in SOUNDS.items():
@@ -57,7 +57,7 @@ def build(base,staged,out):
 - Long-recording motion/audio candidate scan, cached ranking and review workspace.
 - Four staged CC0 recreated meme sounds; manual previews and contextual selection foundation.
 - Existing camera/export engine integration, creator profiles and resumable batch review.
-- Local optional vision/speech adapters, conservative event-aware trimming and duplicate detection.\n- Advanced multi-segment timeline with manual trims, replays, freeze frames, speed changes, captions, sound effects, music and aspect presets.\n- Timed visual meme effects and local media overlays.
+- Optional isolated creator AI setup with pinned local models, cancellable inference, conservative event-aware trimming and duplicate detection.\n- Advanced multi-segment timeline with manual trims, replays, freeze frames, speed changes, captions, sound effects, music and aspect presets.\n- Timed visual meme effects and local media overlays.
 - Development verification only. Semantic accuracy, native Windows, real long footage, asset listening review and remaining roadmap features are not release-certified.
 
 """

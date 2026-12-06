@@ -1,5 +1,5 @@
 import json,unittest
-from semantic150 import parse_result,word_captions
+from semantic150 import parse_result,word_captions,parse_seed
 class TestSemantic(unittest.TestCase):
     def test_strict_events(self):
         x={"perspective":"third-person","confidence":.9,"summary":"visible event",
@@ -16,6 +16,10 @@ class TestSemantic(unittest.TestCase):
         self.assertEqual(y["caption"],"")
     def test_reject_nan(self):
         with self.assertRaises(ValueError):parse_result('{"confidence":NaN}',[1])
+    def test_seed(self):
+        self.assertEqual(parse_seed('{"confidence":0.96,"box":[450,300,550,600]}'),[.45,.3,.55,.6])
+        self.assertIsNone(parse_seed('{"confidence":0.7,"box":[450,300,550,600]}'))
+        self.assertIsNone(parse_seed('{"confidence":0.99,"box":[0,0,1000,1000]}'))
     def test_word_captions(self):
         w=[{"start":0,"end":.4,"word":"Look"},{"start":.4,"end":.8,"word":"out"},
            {"start":1.8,"end":2,"word":"oops"}]
