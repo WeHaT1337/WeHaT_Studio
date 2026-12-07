@@ -40,4 +40,4 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (root/"user-project.json").read_text()=="keep"
     new.rollback(root,p/"return",applied)
     assert hashes(root)==v and (root/"quality152.py").is_file()
-    print("Preview 1 → Preview 2 discovery, install, stable return, and rollback passed")
+    print("Preview 1 to Preview 2 discovery, install, stable return, and rollback passed")
