@@ -14,6 +14,11 @@ def release(version,pre=False):
 with tempfile.TemporaryDirectory() as tmp:
     p=Path(tmp);root=p/"app"
     with zipfile.ZipFile(baseline) as z:z.extractall(root)
+    # A previously installed release predates the new download. Avoid
+    # manufacturing a same-second, same-length Python bytecode cache collision.
+    import time
+    earlier=time.time()-120
+    os.utime(root/"updater.py",(earlier,earlier))
     (root/"user-project.json").write_text("keep")
     u=load(root/"updater.py","preview1_updater")
     v="1.5.1-preview.2"
@@ -25,6 +30,7 @@ with tempfile.TemporaryDirectory() as tmp:
     u.install_files(root,s,v,p/"backup")
     assert hashes(root)==v and (root/"quality152.py").is_file()
     new=load(root/"updater.py","preview2_updater")
+    assert new.VERSION==v, (new.VERSION,v)
     with patch.object(new,"fetch",fake_fetch):
         assert new.check_release() is None
         assert new.check_release(True)["version"]=="1.5.0.4"
