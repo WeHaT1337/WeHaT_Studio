@@ -67,6 +67,13 @@ def apply(root,cache):
     progress(98)''')
     edit("camera154.py",'if not region and candidate.get("hud_evidence"):','if not region and (candidate.get("hud_evidence") or candidate.get("verified_counter_events")):')
     edit("camera154.py",'if region and candidate.get("hud_evidence"):','if region and (candidate.get("hud_evidence") or candidate.get("verified_counter_events")):')
+    # Still images start at zero and use the explicit visibility gate. A future
+    # timestamp on a still input can make FFmpeg queue earlier full-size frames.
+    edit("visual150.py","offset=0 if preview is not None else a","offset=0 if preview is not None or still else a")
+    # Keep one terminal keyframe slot available for the intentional death hold.
+    p=root/"camera154.py";v=p.read_text(encoding="utf-8");v=v.replace("def path_from_rows(rows,enemies,w,h,duration):","def path_from_rows(rows,enemies,w,h,duration,budget=42):").replace('"keyframe_budget":42','"keyframe_budget":budget').replace('path_from_rows(rows[:cut],enemies[:cut],w,h,span)','path_from_rows(rows[:cut],enemies[:cut],w,h,span,budget=41)');p.write_text(v,encoding="utf-8")
+    # Do not reintroduce a duplicate announcement via the generic camera branch.
+    edit("creator150.py",'                    if candidate["hud_evidence"].get("banner_count"):regions.append(hud141.preset(hud141.ANNOUNCEMENT,meta["width"],meta["height"]))','                    # Keep the scoreboard only; never duplicate the native announcement.')
     # Small entrance movement within the already-reviewed placement margin;
     # still previews use the same local animation clock.
     edit("visual150.py",'            filters.append(label+layer+f"overlay=x=\'{x}\':y=\'{y}\':enable=\'{enabled}\':eof_action={\'repeat\' if still else \'pass\'}:repeatlast={1 if still else 0}"+dst)', '''            if still and p.name.startswith("br_cat_"):

@@ -135,10 +135,18 @@ def rank(analysis,backend,sample,ffmpeg="ffmpeg",limit=10,progress=lambda *_:Non
     import context156
     out=context156.review(analysis,backend,sample,ffmpeg,limit,progress,cancel)
     if analysis["profile"] in ("brainrot","funny"):
-        for i,c in enumerate(out["candidates"]):
-            progress(i,len(out["candidates"]))
+        candidates=list(out["candidates"])
+        manual=out.get("manual_context")
+        # A manually selected full clip should retain the same event-aware
+        # creative plan where possible, not lose it when loaded into Studio.
+        for i,c in enumerate(candidates):
+            progress(i,len(candidates)+(1 if manual else 0))
             direct(c,analysis,backend,sample,ffmpeg,cancel)
-        progress(len(out["candidates"]),len(out["candidates"]))
+        if manual:
+            matching=next((c for c in candidates if c.get("hud_evidence") and c.get("hud_evidence")==manual.get("hud_evidence")),None)
+            if matching and matching.get("director"):manual["director"]=copy.deepcopy(matching["director"])
+            elif verified_events(manual):direct(manual,analysis,backend,sample,ffmpeg,cancel)
+        progress(len(candidates)+(1 if manual else 0),len(candidates)+(1 if manual else 0))
     return out
 def sticker(kind,side,t,end,size):
     return {"kind":"Media overlay","path":str(ROOT/"assets"/f"br_{kind}_{side}.png"),
