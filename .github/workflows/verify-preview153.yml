@@ -1,0 +1,51 @@
+name: Verify 1.5.1 preview 3
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'development/v1.5.1-preview3/**'
+      - 'release/preview153/**'
+      - '.github/workflows/verify-preview153.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      WEHAT_UPDATE_TEST: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch and verify exact published preview
+        run: |
+          mkdir -p baseline dist
+          gh release download v1.5.1-preview.2 --pattern WEHAT_Studio_v1.5.1-preview.2.zip --dir baseline
+          python release/preview153/build.py baseline/WEHAT_Studio_v1.5.1-preview.2.zip staging/app dist
+          (cd dist && sha256sum -c *.sha256)
+      - name: Test quality, audio, decoder fallback and update dialog
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg xvfb xauth python3-tk
+          python -m pip install 'pillow<13' numpy opencv-python-headless
+          cp development/v1.5.1-preview3/test_quality153.py staging/app/
+          (cd staging/app && python -m unittest -v test_quality153)
+          ffmpeg -v error -f lavfi -i testsrc2=s=1280x720:r=15 -t 6 -c:v libx264 -y sample.mp4
+          PYTHONPATH=staging/app python - <<'PY'
+          import highlights,quality152
+          frames=list(quality152.hud_frames('sample.mp4',0,3,rate=4))
+          assert len(frames)==12,len(frames)
+          a=highlights.analyze('sample.mp4','cache',count=1,rate=4,hardware=True)
+          assert a['scan_backend'] in ('nvdec','cpu fallback'),a
+          print("Actual HUD sampling and hardware fallback passed",a['scan_backend'])
+          PY
+          xvfb-run -a -s '-screen 0 1600x1000x24' python release/preview153/test_gui.py staging/app dist/update-dialog.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview3-development-package
+          path: dist/
+          if-no-files-found: error

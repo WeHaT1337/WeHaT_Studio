@@ -49,7 +49,7 @@ def banner_rows(raw,n):
         if type(i) is not int or not 0<=i<n:continue
         if i in out:dupes.add(i)
         if type(k) is not int or k not in LABELS or r.get("personal") is not True:continue
-        s=str(r.get("text","")).strip().casefold().replace("-"," ")
+        s=str(r.get("text","")).strip().casefold().replace("-"," ").strip("!. ")
         if s in LABELS[k]:out[i]=k
     return {i:k for i,k in out.items() if i not in dupes}
 
@@ -161,10 +161,14 @@ def edit_plan(candidate,start,end,style):
             text={2:"DOUBLE KILL",3:"TRIPLE KILL",4:"QUADRA KILL",5:"PENTAKILL"}.get(k) if ev.get("banner_count")==k else None
             # A factual count without a banner, not an asserted game multikill label.
             caps.append((t,min(duration,t+2),text or f"{k} IN A ROW"))
-            if t>=5 and k>=3:caps.insert(0,(max(0,t-4),max(0,t-2.5),"ONE MORE..." if k==5 else "THE STREAK IS ON"))
-        if k>=3 and t>=1.55 and style in ("brainrot","funny","cinematic"):
+            if t>=5 and k>=3:
+                prior=max(0,ev["states"][-2]["first"]-start)
+                a=max(prior,t-4)
+                if t-2.5-a>=.5:caps.insert(0,(a,t-2.5,"ONE MORE..." if k==5 else "THE STREAK IS ON"))
+        reliable=bool(ev.get("timing")) or ev["states"][-1]["first"]-ev["states"][-2]["last"]<=1.5
+        if reliable and k>=3 and t>=1.55 and style in ("brainrot","funny","cinematic"):
             sounds.append((round(t-1.5,3),"Creator tension rise",24))
-        if k>=2 and duration-t>=.2:
+        if reliable and k>=2 and duration-t>=.6:
             sounds.append((round(t,3),"Creator payoff impact" if style!="competitive" else "Creator victory sting",38))
     else:
         events=quality151.sound_events(candidate)
