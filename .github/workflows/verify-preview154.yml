@@ -1,0 +1,42 @@
+name: Verify 1.5.1 preview 4
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'development/v1.5.1-preview4/**'
+      - 'release/preview154/**'
+      - '.github/workflows/verify-preview154.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      WEHAT_UPDATE_TEST: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch and verify exact published preview
+        run: |
+          mkdir -p baseline dist
+          gh release download v1.5.1-preview.3 --pattern WEHAT_Studio_v1.5.1-preview.3.zip --dir baseline
+          python release/preview154/build.py baseline/WEHAT_Studio_v1.5.1-preview.3.zip staging/app dist
+          (cd dist && sha256sum -c *.sha256)
+      - name: Camera and pacing regression tests
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg xvfb xauth python3-tk
+          python -m pip install 'pillow<13' numpy opencv-python-headless
+          cp development/v1.5.1-preview4/test_camera154.py staging/app/
+          (cd staging/app && python -m unittest -v test_camera154)
+          xvfb-run -a -s '-screen 0 1600x1000x24' python release/preview151/test_gui.py staging/app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview4-development-package
+          path: dist/
+          if-no-files-found: error
