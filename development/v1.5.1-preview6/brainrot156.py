@@ -201,7 +201,7 @@ def apply(cfg,candidate,start,end,profile):
         return cfg
     cfg.update(visual_effects=json.dumps(plan["visuals"]),extra_sounds=json.dumps(plan["sounds"]),
                captions="\n".join(f"{a:.3f} | {b:.3f} | {t}" for a,b,t in plan["captions"] if b-a>=.08),
-               music=plan["music"],music_volume=str(min(plan["music_volume"],10) if candidate.get("speech") else plan["music_volume"]),game_volume="86",audio_fade="0.12",
+               music=plan["music"],music_volume=str(min(plan["music_volume"],10) if candidate.get("speech") else plan["music_volume"]),game_volume="86",audio_fade="0.12",audio_normalize="On",
                caption_position="Top",caption_size="70" if profile=="brainrot" else "64",
                caption_color="White",caption_animation="Pop")
     candidate["edit_review"]=plan

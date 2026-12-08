@@ -41,10 +41,11 @@ def seed_candidates(analysis,backend,ffmpeg="ffmpeg",progress=lambda *_:None,can
     for i,c in enumerate(rows):
         if cancel():raise InterruptedError("Cancelled")
         if c.get("semantic",{}).get("perspective") not in ("third-person","top-down"):continue
-        if c.get("hud_evidence") or c.get("verified_counter_events"):continue
         progress(i+1,len(rows))
         try:
-            s,audit=seed(analysis["source"],c["start"],backend,ffmpeg);c["seed_audit"]=audit
+            import camera154
+            t=float(camera154.trimmed(c,float(analysis["duration"]))["start"])
+            s,audit=seed(analysis["source"],t,backend,ffmpeg);c["seed_audit"]=audit
             if s:c["subject_seed"]=s
         except (ValueError,TypeError,KeyError,AttributeError,RuntimeError,OSError,subprocess.SubprocessError) as exc:c["seed_error"]=str(exc)[:180]
     return analysis

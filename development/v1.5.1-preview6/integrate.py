@@ -31,6 +31,11 @@ def apply(root,cache):
     edit("creator150.py",'\n    if perspective=="MOBA / Top-down" and candidate.get("hud_evidence"):', '\n    if perspective=="MOBA / Top-down" and (candidate.get("hud_evidence") or candidate.get("verified_counter_events")):')
     edit("creator150.py",'            out,metrics=camera154.camera(cfg,meta,cancel,progress,engine.executable("ffmpeg"))','            out,metrics=camera154.camera(cfg,meta,cancel,progress,engine.executable("ffmpeg"),candidate=candidate)')
     edit("creator150.py",'        out=tracking140.apply_config(cfg,result)\n        out["mode"]="Fill / crop"','        if not result.get("uncertain"):\n            cfg,result=brainrot156.place(cfg,result)\n        out=tracking140.apply_config(cfg,result)\n        out["mode"]="Fill / crop"')
+    # If personal-bar geometry fails, try the existing configured detector
+    # or a verified subject seed, without accepting an uncertain camera path.
+    edit("creator150.py",'            return cfg,"Automatic camera failed: "+str(exc)[:180]', '            if cancel.is_set():raise InterruptedError("Cancelled")\n            candidate["geometry_failure"]=str(exc)[:180]')
+    edit("creator150.py",'        if opt["mode"]=="SAM 2.1 (box)" and opt.get("model") and abs(float(seed.get("time",-1))-float(cfg["start"]))<.02:', '        if (opt["mode"]=="Click to track" or (opt["mode"]=="SAM 2.1 (box)" and opt.get("model"))) and abs(float(seed.get("time",-1))-float(cfg["start"]))<.02:')
+    edit("creator150.py",'        if not roi:return cfg,"Full-frame fallback; no verified automatic subject seed or detector"', '        if not roi:return cfg,"Full-frame fallback; no verified automatic subject seed or detector"')
     # Up to 40 middle camera keyframes, but only the automatic top-down planner
     # requests a higher budget. No extra decoder instances for continuous curves.
     edit("combat_beta65.py","    keep={0,len(raw)-1}","    budget=max(22,min(42,int(options.get('keyframe_budget',22))))\n    keep={0,len(raw)-1}")
