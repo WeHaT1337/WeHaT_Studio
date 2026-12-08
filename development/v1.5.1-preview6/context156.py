@@ -104,7 +104,7 @@ def group(events):
         else:groups[-1].append(e)
     return groups
 def candidate_for(events,duration,perspective,score,method):
-    a=max(0,min(e.get("setup",e["interval"][0])-1.2 for e in events))
+    a=max(0,min(e.get("setup",e["interval"][0]-3.5)-1.2 for e in events))
     b=min(duration,events[-1]["t"]+2.7)
     if b-a<5:a=max(0,b-5)
     if b-a<5:return None
@@ -123,6 +123,9 @@ def generic(analysis,p,backend,sample,ffmpeg,limit,progress,cancel):
         rows.extend(r["candidates"]);rejected.extend(r.get("rejected",[]))
         records.append({"start":w["start"],"end":w["end"],"model_outputs":audit.records,"decision":"accepted" if r["candidates"] else "rejected","reasons":r.get("rejected",[])})
     events,conflicts=merge_events(rows)
+    if p=="unknown":
+        known=[r.get("semantic",{}).get("perspective") for r in rows if r.get("semantic",{}).get("perspective") in ("top-down","third-person","first-person")]
+        if known and len(set(known))==1:p=known[0]
     candidates=[c for g in group(events) if (c:=candidate_for(g,d,p,score,"Multiple local outcome reviews"))]
     candidates.sort(key=lambda c:(-c["editorial_score"],c["start"]))
     manual={"start":0.,"end":d,"score":score,"manual_source":True,"keep_full_replay":True,

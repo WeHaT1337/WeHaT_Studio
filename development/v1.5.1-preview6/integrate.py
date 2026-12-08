@@ -28,7 +28,7 @@ def apply(root,cache):
     p.write_text(s,encoding="utf-8")
     # Manual replay retains the full duration and the seed computed at its actual start.
     edit("creator150.py",'        if analysis["candidates"]:\n            # Preserve the whole clip and reuse only existing, reviewed event suggestions.','        if analysis.get("manual_context"):\n            candidate=copy.deepcopy(analysis["manual_context"])\n        elif analysis["candidates"]:\n            # Preserve the whole clip and reuse only existing, reviewed event suggestions.')
-    edit("creator150.py",'    if perspective=="MOBA / Top-down" and candidate.get("hud_evidence"):', '    if perspective=="MOBA / Top-down" and (candidate.get("hud_evidence") or candidate.get("verified_counter_events")):')
+    edit("creator150.py",'\n    if perspective=="MOBA / Top-down" and candidate.get("hud_evidence"):', '\n    if perspective=="MOBA / Top-down" and (candidate.get("hud_evidence") or candidate.get("verified_counter_events")):')
     edit("creator150.py",'            out,metrics=camera154.camera(cfg,meta,cancel,progress,engine.executable("ffmpeg"))','            out,metrics=camera154.camera(cfg,meta,cancel,progress,engine.executable("ffmpeg"),candidate=candidate)')
     edit("creator150.py",'        out=tracking140.apply_config(cfg,result)\n        out["mode"]="Fill / crop"','        if not result.get("uncertain"):\n            cfg,result=brainrot156.place(cfg,result)\n        out=tracking140.apply_config(cfg,result)\n        out["mode"]="Fill / crop"')
     # Up to 40 middle camera keyframes, but only the automatic top-down planner
