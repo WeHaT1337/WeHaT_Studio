@@ -1,0 +1,76 @@
+name: Verify Preview 4.1 on Windows
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'release/preview1541/windows_test.py'
+      - '.github/workflows/windows-preview1541.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      WEHAT_UPDATE_TEST: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: preview41-development-package
+          run-id: 48033872231
+          github-token: ${{ github.token }}
+          path: dist
+      - name: Verify upgrade, stable return and actual render
+        shell: pwsh
+        run: |
+          mkdir baseline
+          gh release download v1.5.1-preview.3 --pattern WEHAT_Studio_v1.5.1-preview.3.zip --dir baseline
+          gh release download v1.5.0.4 --pattern WEHAT_Studio_v1.5.0.4.zip --dir baseline
+          $hash=(Get-FileHash dist/WEHAT_Studio_v1.5.1-preview.5.zip -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne "14a0eb3a3165a093d4e0eef10286055ea60158b9e0091bcef83fa43f5a078517") { throw "Artifact hash mismatch" }
+          python release/preview1541/windows_test.py baseline/WEHAT_Studio_v1.5.1-preview.3.zip baseline/WEHAT_Studio_v1.5.0.4.zip dist/WEHAT_Studio_v1.5.1-preview.5.zip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install "pillow<13" numpy opencv-python-headless
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m zipfile -e dist/WEHAT_Studio_v1.5.1-preview.5.zip staging/app
+          Copy-Item development/v1.5.1-preview4.1/test_payoff1541.py staging/app/
+          Copy-Item development/v1.5.1-preview4/test_camera154.py staging/app/
+          Push-Location staging/app
+          python -m unittest -v test_payoff1541 test_camera154
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $env:PATH += ";C:\ProgramData\chocolatey\bin"
+          }
+          python release/preview153/test_gui.py staging/app dist/update-dialog-windows.png
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ffmpeg -v error -f lavfi -i testsrc2=s=1280x720:r=15 -t 4 -c:v libx264 -y sample.mp4
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:PYTHONPATH="staging/app"
+          @'
+          import json,studio,shorts_engine as e
+          from pathlib import Path
+          c=dict(studio.DEFAULTS,source=str(Path('sample.mp4').resolve()),start='0',end='4',mode='Fill / crop',zoom_on=False,slow_on=False,gpu=False,preview_time='1.5',visual_effects=json.dumps([dict(kind='Payoff title',start=1,end=3,x=.5,y=.68,size=.68,title='PENTAKILL')]))
+          e.render(c,'dist/payoff-windows.png',preview=True)
+          e.render(c,'dist/payoff-windows.mp4',draft=True)
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview41-native-render
+          path: |
+            dist/payoff-windows.png
+            dist/payoff-windows.mp4
+            dist/update-dialog-windows.png
+          if-no-files-found: error
