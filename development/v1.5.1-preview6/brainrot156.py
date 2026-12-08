@@ -40,6 +40,7 @@ announcement, do not request external assets. Return JSON ONLY:
 Keep reactions short, vary the gag, escalate the final confirmed payoff.
 """
 def hud_events(candidate):
+    if candidate.get('verified_counter_events'):return copy.deepcopy(candidate['verified_counter_events'])
     e=candidate.get("hud_evidence",{});states=e.get("states",[])
     events=[]
     for i,(before,after) in enumerate(zip(states,states[1:])):
@@ -59,8 +60,9 @@ def hud_events(candidate):
 def verified_events(candidate):
     ev=hud_events(candidate)
     if ev:return ev
+    if candidate.get("verified_events"):return copy.deepcopy(candidate["verified_events"])
     r=candidate.get("verified_outcome",{})
-    kind={"failure":"fail","funny_mistake":"fail","unexpected":"surprise",
+    kind={"failure":"fail","death":"death","funny_mistake":"fail","unexpected":"surprise",
         "escape":"escape","elimination":"kill","outplay":"win"}.get(r.get("outcome"))
     try:
         if not kind or float(r["confidence"])<.88:return []
@@ -74,13 +76,14 @@ def refine_events(candidate,source,backend,ffmpeg,cancel):
     events=verified_events(candidate);log=[]
     states=candidate.get("hud_evidence",{}).get("states",[])
     for ev in events:
-        if ev.get("ordinal",0)<=0 or (ev["precise"] and ev["interval"][1]-ev["interval"][0]<=.5):continue
+        if not (ev.get("ordinal",0)>0 and states or ev.get("counter_before")) or (ev["precise"] and ev["interval"][1]-ev["interval"][0]<=.5):continue
         if cancel():raise InterruptedError("Cancelled")
-        i=ev["ordinal"];lo,hi=ev["interval"]
+        i=ev.get("ordinal",1);lo,hi=ev["interval"]
         a=max(candidate["start"],lo-.65);b=min(candidate["end"],hi+.65)
         try:
             reads,attempts=quality153.read_hud(source,a,b,backend,ffmpeg,cancel,rate=4)
-            exact=quality153.exact_payoff(reads,states[i]["kda"],states[i-1]["kda"])
+            before=ev.get("counter_before") or states[i-1]["kda"];after=ev.get("counter_after") or states[i]["kda"]
+            exact=quality153.exact_payoff(reads,after,before)
             log.append({"id":i,"readings":reads,"attempts":attempts,"refined":exact})
             if exact:
                 ev["t"]=exact["time"];ev["interval"]=exact["interval"];ev["precise"]=True
@@ -129,7 +132,8 @@ def direct(candidate,analysis,backend,sample,ffmpeg,cancel):
     candidate["director"]={"events":events,"plan":plan,"refinements":refinements,
                            "raw":str(raw)[:12000] if raw else None,"error":error}
 def rank(analysis,backend,sample,ffmpeg="ffmpeg",limit=10,progress=lambda *_:None,cancel=lambda:False):
-    out=quality153.rank(analysis,backend,sample,ffmpeg,limit,progress,cancel)
+    import context156
+    out=context156.review(analysis,backend,sample,ffmpeg,limit,progress,cancel)
     if analysis["profile"] in ("brainrot","funny"):
         for i,c in enumerate(out["candidates"]):
             progress(i,len(out["candidates"]))
@@ -150,8 +154,10 @@ def make_plan(candidate,start,end,profile):
     d=candidate.get("director",{}).get("plan") or defaults(ev)
     reactions=d.get("reactions",{});rows=[];sounds=[];captions=[];audit=[];last=-10
     # Hook promises a gag without announcing the outcome.
-    if d.get("hook") in HOOKS[category(ev)] and duration>=3:
-        captions.append((.15,min(1.65,duration),d["hook"]))
+    first=min((float(e["t"])-start for e in ev if e["precise"]),default=2.)
+    hook_end=min(1.65,duration,first-.15)
+    if d.get("hook") in HOOKS[category(ev)] and hook_end>=.65:
+        captions.append((.12,hook_end,d["hook"]))
     for i,e in enumerate(ev):
         recipe=reactions.get(str(i),reactions.get(i))
         if not e.get("precise") or recipe not in ALLOWED.get(e["kind"],()) or recipe=="none":
@@ -160,32 +166,35 @@ def make_plan(candidate,start,end,profile):
         if not .2<=t<duration-.35 or t-last<1.6:continue
         name,sound,length,vol=CATALOG[recipe];stop=min(duration,t+length)
         if stop-t<.25:continue
-        side="l" if i%2==0 else "r";size=.24 if profile=="brainrot" else .19
+        side="l" if i%2==0 else "r";size=.32 if profile=="brainrot" else .24
         final=i==len(ev)-1
         rows.append(sticker(name,side,t,stop,size+(0.04 if final else 0)))
-        if profile=="brainrot" and final and len(ev)>=3:
+        if profile=="brainrot" and final and len(ev)>=3 and recipe in ("taunt","laugh"):
             # One recurring visual gag escalates at the final kill, not another
             # textual announcement. Separate placement checked after tracking.
-            rows.append(sticker("cat_laugh","r" if side=="l" else "l",t+.16,min(duration,stop+.20),.19))
+            rows.append(sticker("cat_laugh","r" if side=="l" else "l",t+.16,min(duration,stop+.20),.24))
         if sound and len(sounds)<8:sounds.append((round(t,3),sound,vol))
         if e["kind"] in ("fail","death"):
             captions.append((max(0,t+.12),min(duration,t+1.15),"WELL..."))
+        elif profile=="brainrot" and e["kind"]=="kill" and i==1 and not final:
+            captions.append((t,min(duration,t+.85),"ANOTHER ONE"))
         last=t;audit.append({"event":i,"recipe":recipe,"source_time":e["t"],"output_time":t})
-    if not rows:return None
+    if not rows and not ev:return None
     # The legacy game announcement is never redrawn in this style. Keep native
     # announcements inside gameplay, not separate duplicate captions/overlays.
     return {"visuals":rows[:12],"sounds":sounds,"captions":captions,"music":str(choose_music(ev)),
             "music_volume":22 if profile=="brainrot" else 15,"audit":audit,
             "method":d.get("method","event-matched fallback")}
 def apply(cfg,candidate,start,end,profile):
+    cfg.update(visual_effects="[]",extra_sounds="[]",captions="",music="",word_caption_data="[]")
     plan=make_plan(candidate,start,end,profile)
     if not plan:
         # No verified event: don't create random sound effects or a false hook.
         return cfg
     cfg.update(visual_effects=json.dumps(plan["visuals"]),extra_sounds=json.dumps(plan["sounds"]),
                captions="\n".join(f"{a:.3f} | {b:.3f} | {t}" for a,b,t in plan["captions"] if b-a>=.08),
-               music=plan["music"],music_volume=str(plan["music_volume"]),game_volume="86",
-               caption_position="Top",caption_size="68" if profile=="brainrot" else "58",
+               music=plan["music"],music_volume=str(min(plan["music_volume"],10) if candidate.get("speech") else plan["music_volume"]),game_volume="86",audio_fade="0.12",
+               caption_position="Top",caption_size="70" if profile=="brainrot" else "64",
                caption_color="White",caption_animation="Pop")
     candidate["edit_review"]=plan
     return cfg
@@ -202,6 +211,9 @@ def place(cfg,result):
     """Place every reaction independently, away from player, enemy and native HUD.
     Avoid the upper announcement band and bottom platform controls. No title duplicates.
     """
+    result=dict(result)
+    result.setdefault("camera_review",{})
+    if not result.get("zoom_curve"):result["zoom_curve"]=[[p[0],result.get("zoom",1.)] for p in result["points"]]
     raw=json.loads(cfg.get("visual_effects","[]"));out=[];skipped=0
     for r in raw:
         if not is_sticker(r):out.append(r);continue
@@ -209,6 +221,7 @@ def place(cfg,result):
         for i,box in enumerate(result["boxes"]):
             t=i/result["sample_rate"]
             if a-.15<=t<=b+.15:targets.append(projected(result,t,box))
+        if result.get("first_person_metrics"):targets.append((.30,.26,.70,.70))
         for t,box in result.get("enemy_cues",[]):
             if a-.15<=t<=b+.15:targets.append(projected(result,t,box))
         found=None
@@ -218,7 +231,7 @@ def place(cfg,result):
             for x,y in [(r["x"],.69),(r["x"],.60),(.22,.72),(.68,.72),(.22,.54),(.68,.54),(.46,.73)]:
                 rect=(x-size/2,y-hh/2,x+size/2,y+hh/2)
                 if rect[0]<.025 or rect[2]>.85 or rect[1]<.29 or rect[3]>.81:continue
-                if any(intersects(rect,p) for p in targets):continue
+                if any(intersects(rect,p,.045) for p in targets):continue
                 occupied=[]
                 for prev in out:
                     if is_sticker(prev) and prev["start"]<b and prev["end"]>a:

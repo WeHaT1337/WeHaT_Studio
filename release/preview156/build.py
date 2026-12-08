@@ -19,7 +19,7 @@ def build(source,stage,dist,cache):
     integrate.apply(stage,cache)
     notes=Path(__file__).with_name("NOTES.md").read_text(encoding="utf-8")
     p=stage/"CHANGELOG.txt";p.write_text(VERSION+" — Brainrot Director\n"+notes+"\n\n"+p.read_text(encoding="utf-8"),encoding="utf-8")
-    names=sorted(set(original)|{"brainrot156.py","sounds/brainrot-credits.json"}|{str(p.relative_to(stage)).replace("\\","/") for p in (stage/"sounds").glob("br_*.wav")}|{str(p.relative_to(stage)).replace("\\","/") for p in (stage/"assets").glob("br_*.png")})
+    names=sorted(set(original)|{"brainrot156.py","context156.py","sounds/brainrot-credits.json"}|{str(p.relative_to(stage)).replace("\\","/") for p in (stage/"sounds").glob("br_*.wav")}|{str(p.relative_to(stage)).replace("\\","/") for p in (stage/"assets").glob("br_*.png")})
     f={n:(stage/n).read_bytes() for n in names}
     f["package_manifest.json"]=json.dumps({"version":VERSION,"files":{n:sha(b) for n,b in f.items()}},indent=2).encode()
     (stage/"package_manifest.json").write_bytes(f["package_manifest.json"])

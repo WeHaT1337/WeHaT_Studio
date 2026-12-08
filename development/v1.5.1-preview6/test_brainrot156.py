@@ -46,4 +46,29 @@ class Tests(unittest.TestCase):
         from PIL import Image
         for p in (b.ROOT/"assets").glob("br_*.png"):
             with Image.open(p) as im:self.assertEqual(im.mode,"RGBA");self.assertLess(im.getchannel("A").getextrema()[0],255)
+class ContextTests(unittest.TestCase):
+    def test_counter_death_vs_kill(self):
+        import context156 as c
+        r=[{"t":i+.5,"kda":k} for i,k in enumerate([[2,1,1]]*4+[[3,1,1]]*4+[[3,2,1]]*4)]
+        self.assertEqual([e["kind"] for e in c.counter_events(r)],["kill","death"])
+        r=[{"t":i+.5,"kda":k} for i,k in enumerate([[2,1,1]]*4+[[3,2,1]]*4)]
+        self.assertEqual(c.counter_events(r),[])
+    def test_generic_grouping_and_conflict(self):
+        import context156 as c
+        def row(t,k,conf=.95):
+            return {"start":max(0,t-4),"end":t+2,"editorial_score":80,"verified_outcome":
+                    {"outcome":k,"setup":max(0,t-3),"payoff":t,"confidence":conf,"first_pass":{"confidence":conf}}}
+        e,bad=c.merge_events([row(4,"failure"),row(4.5,"failure"),row(10,"elimination"),row(20,"death")])
+        self.assertEqual([r["kind"] for r in e],["fail","kill","death"]);self.assertEqual(len(c.group(e)),2)
+        e,bad=c.merge_events([row(4,"failure"),row(4.4,"elimination")]);self.assertEqual(e,[]);self.assertTrue(bad)
+    def test_seed_gate(self):
+        import context156 as c
+        self.assertGreater(c.overlap([.2,.2,.4,.5],[.21,.21,.4,.5]),.8)
+        self.assertEqual(c.overlap([.2,.2,.4,.5],[.6,.6,.8,.8]),0)
+        self.assertEqual(c.perspective('{"perspective":"third-person","confidence":0.92}'),"third-person")
+        self.assertEqual(c.perspective('{"perspective":"third-person","confidence":0.4}'),"unknown")
+    def test_no_legacy_effects_when_model_abstains(self):
+        cfg={"visual_effects":"[]","extra_sounds":'[[1,"Creator payoff impact",38]]',"captions":"0 | 1 | PENTAKILL"}
+        out=b.apply(cfg,{"start":0,"end":20},0,20,"brainrot")
+        self.assertEqual(out["extra_sounds"],"[]");self.assertEqual(out["captions"],"")
 if __name__=="__main__":unittest.main()

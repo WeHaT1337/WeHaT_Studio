@@ -9,3 +9,6 @@ Experimental preview — Brainrot Director. Not a stable release.
 
 Assets: CC0 photo by Gerda Arendt, CC0 processed laugh recording by JohnsonBrandEditing; source and hashes in sounds/brainrot-credits.json. Original music and pointing graphic additions. These are not the exact viral meme recordings.
 No new model training was performed. Model correctness and subjective comedic quality still require real hardware and varied gameplay testing. General non-HUD editing uses verified visual outcomes; arbitrary games, internal downtime cuts, and dependable automatic third-person tracking still need additional validation.
+- Separate first/third-person short-replay review into overlapping windows, merge distinct supported outcomes and reject contradictory events. Verify automatic subject seed agreement before using the existing tracker.
+- Recover single personal eliminations and defeats from repeated counter changes in selected replays; hold the last verified camera briefly on a confirmed defeat rather than switch players.
+- Compare multiple full-height camera paths with a larger keyframe budget, retaining the player-safe result. Animate tighter reaction stickers and keep music quieter when speech is present.

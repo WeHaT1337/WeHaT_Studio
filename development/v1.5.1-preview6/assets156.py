@@ -43,18 +43,17 @@ def cutout(src):
     im=Image.open(src).convert("RGB");w,h=im.size
     # Polygon annotated against the licensed original photograph. Keep face
     # and white chest, not the rectangular background.
-    coords=[(.35,.52),(.395,.49),(.414,.405),(.443,.466),(.474,.454),(.505,.446),(.538,.46),(.573,.485),(.618,.51),(.646,.548),(.65,.581),(.681,.591),(.678,.625),(.635,.635),(.59,.62),(.56,.626),(.505,.615),(.466,.601),(.426,.582),(.388,.554)]
+    coords=[(.35,.52),(.395,.49),(.414,.405),(.443,.466),(.474,.454),(.492,.466),(.516,.483),(.535,.511),(.542,.544),(.528,.575),(.502,.604),(.473,.607),(.443,.591),(.414,.574),(.388,.554)]
     mask=Image.new("L",im.size);ImageDraw.Draw(mask).polygon([(round(x*w),round(y*h)) for x,y in coords],fill=255)
     mask=mask.filter(ImageFilter.GaussianBlur(1.3));im=im.convert("RGBA");im.putalpha(mask)
-    return im.crop(mask.getbbox())
+    head=im.crop(mask.getbbox()).rotate(-24,resample=Image.Resampling.BICUBIC,expand=True)
+    return head.crop(head.getchannel("A").getbbox())
 def sticker(src,kind,side):
     im=Image.new("RGBA",(512,512));d=ImageDraw.Draw(im)
-    head=cutout(src);head.thumbnail((388,315),Image.Resampling.LANCZOS)
+    head=cutout(src);head.thumbnail((378,385),Image.Resampling.LANCZOS)
     # Photo + original pointing cartoon glove; strong white sticker outline.
-    if kind=="cat_point":x,y=32,70
-    elif kind=="cat_laugh":x,y=48,110
-    elif kind=="cat_shock":x,y=45,80
-    else:x,y=48,110
+    if kind=="cat_point":x,y=18,30
+    else:x,y=(512-head.width)//2,(512-head.height)//2-10
     im.alpha_composite(head,(x,y))
     d=ImageDraw.Draw(im)
     if kind=="cat_point":
@@ -80,7 +79,9 @@ def sticker(src,kind,side):
     alpha=im.getchannel("A");outline=alpha.filter(ImageFilter.MaxFilter(17))
     base=Image.new("RGBA",im.size,(255,255,255,0));base.putalpha(outline);base.alpha_composite(im)
     if side=="r":base=ImageOps.mirror(base)
-    return base
+    tight=base.crop(base.getchannel("A").getbbox());tight.thumbnail((490,490),Image.Resampling.LANCZOS)
+    canvas=Image.new("RGBA",(512,512));canvas.alpha_composite(tight,((512-tight.width)//2,(512-tight.height)//2))
+    return canvas
 def music(path,variant):
     """Original eight-bar rhythm, plucked syncopation, bass, drums, turnaround.
     Designed as a low-level background bed, not a copy of an existing tune.
