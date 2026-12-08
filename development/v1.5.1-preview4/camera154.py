@@ -115,6 +115,10 @@ def hud(cfg,candidate,meta,ffmpeg):
         region.update(left=max(0,100-52*meta["height"]/meta["width"]),bottom=4.5)
         method="counter-evidence source strip"
     else:method="detected scoreboard" if region else "no fitted scoreboard"
+    if region and candidate.get("hud_evidence"):
+        # A teal separator does not necessarily extend under the team score.
+        # Include the complete known score strip, with a small left safety margin.
+        region["left"]=min(region["left"],max(0,100-38*meta["height"]/meta["width"]))
     regions=[region] if region else []
     if candidate.get("hud_evidence",{}).get("banner_count"):
         regions.append(hud141.preset(hud141.ANNOUNCEMENT,meta["width"],meta["height"]))

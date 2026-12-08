@@ -18,6 +18,14 @@ class Tests(unittest.TestCase):
     def test_long_loss(self):
         rows=self.rows();rows[50:57]=[[]]*7
         with self.assertRaises(ValueError):c.choose(rows,1720,720)
+    def test_score_margin(self):
+        import hud141
+        cfg={"source":"fixture","start":"6","end":"36.625"};meta={"width":2580,"height":1080}
+        region=hud141.preset(hud141.SCORE,2580,1080);region["left"]=87.8
+        with patch("hud147.detect_score",return_value=region):
+            out,report=c.hud(cfg,self.candidate(),meta,"ffmpeg")
+        r=json.loads(out["hud_overlays"])[0]
+        self.assertLessEqual(r["left"],84.1)
     def test_full_vertical_path(self):
         rows=self.rows();r=c.path_from_rows(rows,[[] for _ in rows],1720,720,30)
         self.assertGreaterEqual(r["camera_review"]["estimated_body_fit_percent"],98)
