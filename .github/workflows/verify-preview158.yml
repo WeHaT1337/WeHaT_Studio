@@ -1,0 +1,173 @@
+name: Verify Preview 8 development build
+# Verification only. This workflow never creates, edits or publishes a release.
+on:
+  push:
+    branches: [codex/preview8-development]
+    paths:
+      - '.github/workflows/verify-preview158.yml'
+      - 'development/v1.5.1-preview8/**'
+      - 'release/preview158/**'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: preview158-verify
+  cancel-in-progress: true
+
+jobs:
+  baseline:
+    # Re-derive the published Preview 7 bytes from the exact Preview 6 artifact.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: preview6-development-package
+          run-id: 48040211855
+          github-token: ${{ github.token }}
+          path: preview6
+      - name: Preview 6 hash, manifest and Preview 7 rebuild
+        run: |
+          test "$(sha256sum preview6/WEHAT_Studio_v1.5.1-preview.6.zip | cut -d' ' -f1)" = c39dcd44b6acda8d7c7c926d37dcb74e81fc47f6c67b3b9f2f48f25a1a857554
+          python release/preview157/build.py preview6/WEHAT_Studio_v1.5.1-preview.6.zip rebuilt/app rebuilt/dist
+          gh release download v1.5.1-preview.7 --dir published
+          (cd published && sha256sum -c WEHAT_Studio_v1.5.1-preview.7.zip.sha256)
+          cmp rebuilt/dist/WEHAT_Studio_v1.5.1-preview.7.zip published/WEHAT_Studio_v1.5.1-preview.7.zip
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/v1.5.1-preview.7" --jq .object.sha)" = 9798cbe5df8d531bc46ff39675261573b0732317
+          echo "Preview 6 artifact -> rebuilt Preview 7 is byte-identical to the published release asset"
+
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg xvfb xauth python3-tk
+          python -m pip install 'pillow<13' numpy opencv-python-headless
+      - name: Build Preview 8 from the published Preview 7 asset
+        run: |
+          gh release download v1.5.1-preview.7 --dir baseline
+          (cd baseline && sha256sum -c WEHAT_Studio_v1.5.1-preview.7.zip.sha256)
+          python release/preview158/build.py baseline/WEHAT_Studio_v1.5.1-preview.7.zip staging/app dist
+          python release/preview158/build.py baseline/WEHAT_Studio_v1.5.1-preview.7.zip rebuild/app rebuild-dist
+          cmp dist/WEHAT_Studio_v1.5.1-preview.8.zip rebuild-dist/WEHAT_Studio_v1.5.1-preview.8.zip
+          cat dist/WEHAT_Studio_v1.5.1-preview.8.zip.sha256
+      - name: Full automated suite
+        env:
+          LOCALAPPDATA: ${{ runner.temp }}/appdata
+        run: |
+          cp development/v1.5.0/test_*.py development/v1.5.1*/test_*.py staging/app/
+          cd staging/app
+          for t in test_highlights test_caption150 test_meme_audio test_production test_retention150 test_semantic150 \
+                   test_visual150 test_quality151 test_quality152 test_quality153 test_camera154 test_payoff1541 \
+                   test_brainrot156 test_editor157 test_editor158; do
+            xvfb-run -a python -m unittest -v $t
+          done
+          cd ../..
+          xvfb-run -a -s '-screen 0 1600x1000x24' python release/preview151/test_gui.py staging/app
+          xvfb-run -a -s '-screen 0 1600x1000x24' python release/preview153/test_gui.py staging/app
+      - name: Synthetic renders (Preview 7 checks and every Preview 8 device)
+        env:
+          LOCALAPPDATA: ${{ runner.temp }}/appdata
+        run: |
+          rm -f staging/app/test_*.py
+          PYTHONPATH=staging/app xvfb-run -a python development/v1.5.1-preview7/benchmark_render.py render7
+          PYTHONPATH=staging/app:development/v1.5.1-preview8 xvfb-run -a python development/v1.5.1-preview8/benchmark_render158.py render8
+          python development/v1.5.1-preview8/benchmark_audio158.py --synthetic > audio-selftest.json
+      - name: Upgrade, rollback and stable return
+        run: |
+          gh release download v1.5.0.4 --pattern 'WEHAT_Studio_v1.5.0.4.zip*' --dir stable
+          (cd stable && sha256sum -c WEHAT_Studio_v1.5.0.4.zip.sha256)
+          python release/preview158/test_upgrade.py baseline/WEHAT_Studio_v1.5.1-preview.7.zip stable/WEHAT_Studio_v1.5.0.4.zip dist/WEHAT_Studio_v1.5.1-preview.8.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview8-verified-package
+          path: |
+            dist/WEHAT_Studio_v1.5.1-preview.8.zip
+            dist/WEHAT_Studio_v1.5.1-preview.8.zip.sha256
+          if-no-files-found: error
+
+  windows:
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      WEHAT_UPDATE_TEST: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: preview8-verified-package
+          path: dist
+      - name: Verify the exact package bytes
+        shell: pwsh
+        run: |
+          $expected = (Get-Content dist/WEHAT_Studio_v1.5.1-preview.8.zip.sha256).Split(' ')[0]
+          $hash = (Get-FileHash dist/WEHAT_Studio_v1.5.1-preview.8.zip -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $expected) { throw 'Preview 8 archive hash mismatch' }
+          python -m zipfile -e dist/WEHAT_Studio_v1.5.1-preview.8.zip staging/app
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upgrade from published Preview 7, rollback and stable return on Windows
+        shell: pwsh
+        run: |
+          gh release download v1.5.1-preview.7 --dir baseline
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          gh release download v1.5.0.4 --pattern 'WEHAT_Studio_v1.5.0.4.zip' --dir stable
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python release/preview158/test_upgrade.py baseline/WEHAT_Studio_v1.5.1-preview.7.zip stable/WEHAT_Studio_v1.5.0.4.zip dist/WEHAT_Studio_v1.5.1-preview.8.zip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Windows startup, unit tests and renders
+        shell: pwsh
+        run: |
+          python -m pip install "pillow<13" numpy opencv-python-headless
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $env:PATH += ";C:\ProgramData\chocolatey\bin"
+          }
+          ffmpeg -hide_banner -version | Select-Object -First 1
+          python release/preview151/test_gui.py staging/app
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:PYTHONPATH = (Resolve-Path staging/app).Path
+          python -m unittest discover -s development/v1.5.1-preview7 -p test_editor157.py -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s development/v1.5.1-preview8 -p test_editor158.py -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python development/v1.5.1-preview7/benchmark_render.py render7
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:PYTHONPATH = (Resolve-Path staging/app).Path + ';' + (Resolve-Path development/v1.5.1-preview8).Path
+          python development/v1.5.1-preview8/benchmark_render158.py render8
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
