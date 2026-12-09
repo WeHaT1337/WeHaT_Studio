@@ -49,7 +49,7 @@ jobs:
           cd staging/app
           for t in test_highlights test_caption150 test_meme_audio test_production test_retention150 test_semantic150 \
                    test_visual150 test_quality151 test_quality152 test_quality153 test_camera154 test_payoff1541 \
-                   test_brainrot156 test_editor157 test_editor158 test_routing159; do
+                   test_brainrot156 test_editor157 test_editor158 test_routing159 test_brainrot159; do
             xvfb-run -a python -m unittest -v $t
           done
           cd ../..
@@ -127,13 +127,14 @@ jobs:
           ffmpeg -hide_banner -version | Select-Object -First 1
           python release/preview151/test_gui.py staging/app
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $env:PYTHONPATH = (Resolve-Path staging/app).Path
-          python -m unittest discover -s development/v1.5.1-preview7 -p test_editor157.py -v
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m unittest discover -s development/v1.5.1-preview8 -p test_editor158.py -v
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m unittest discover -s development/v1.5.1-preview9 -p test_routing159.py -v
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Run tests from inside the package so packaged modules are imported.
+          Copy-Item development/v1.5.1-preview7/test_editor157.py, development/v1.5.1-preview8/test_editor158.py, development/v1.5.1-preview9/test_routing159.py, development/v1.5.1-preview9/test_brainrot159.py staging/app/
+          Push-Location staging/app
+          python -m unittest -v test_editor157 test_editor158 test_routing159 test_brainrot159
+          $code = $LASTEXITCODE
+          Remove-Item test_editor157.py, test_editor158.py, test_routing159.py, test_brainrot159.py
+          Pop-Location
+          if ($code -ne 0) { exit $code }
           $env:PYTHONPATH = (Resolve-Path staging/app).Path + ';' + (Resolve-Path development/v1.5.1-preview8).Path
           python development/v1.5.1-preview8/benchmark_render158.py render8
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

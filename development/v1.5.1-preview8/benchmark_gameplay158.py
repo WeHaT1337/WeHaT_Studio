@@ -20,6 +20,13 @@ the judgments only a person can make (funny? worth uploading?). Contact sheets
 show each render at the opening, setup, payoff and end, with the camera's
 estimated player box (green) and enemy cues (red) drawn on.
 """
+import os as _os
+import sys as _sys
+# The packaged app on PYTHONPATH must win over same-named development copies
+# next to this script (Python puts the script folder first).
+for _p in reversed([x for x in _os.environ.get("PYTHONPATH", "").split(_os.pathsep) if x]):
+    _sys.path.insert(0, _os.path.abspath(_p))
+
 import argparse
 import json
 import subprocess
@@ -148,7 +155,9 @@ def run_case(case, root, folder, vision, speech, tracking, style, draft):
               "discover_seconds": round(discover_s, 1), "renders": rows,
               "rejections": analysis.get("rejected", [])[:40]}
     if case.get("category") == "boring":
-        result["pass"] = len(analysis["candidates"]) == 0
+        # Strict styles must reject. Brainrot/Funny edit a picked short clip by design
+        # (Preview 9); there only rule-based forced edits are acceptable.
+        result["pass"] = len(analysis["candidates"]) == 0 or bool(analysis.get("forced_brainrot"))
     else:
         result["pass"] = bool(labels) and len(found) == len(labels) and all(
             not r.get("review_faults") and not r.get("error") for r in rows)

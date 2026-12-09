@@ -18,6 +18,13 @@ the director must reject with "expect": "reject":
 4-bit loading needs `bitsandbytes` in the managed Creator environment. The
 default model is not changed by this script; it only reports.
 """
+import os as _os
+import sys as _sys
+# The packaged app on PYTHONPATH must win over same-named development copies
+# next to this script (Python puts the script folder first).
+for _p in reversed([x for x in _os.environ.get("PYTHONPATH", "").split(_os.pathsep) if x]):
+    _sys.path.insert(0, _os.path.abspath(_p))
+
 import argparse
 import json
 import statistics

@@ -3,6 +3,13 @@
 Generated media only. This proves the render paths and the reviewer react to
 measured output. It says nothing about editing taste or model accuracy.
 """
+import os as _os
+import sys as _sys
+# The packaged app on PYTHONPATH must win over same-named development copies
+# next to this script (Python puts the script folder first).
+for _p in reversed([x for x in _os.environ.get("PYTHONPATH", "").split(_os.pathsep) if x]):
+    _sys.path.insert(0, _os.path.abspath(_p))
+
 import json
 import subprocess
 import sys
@@ -141,13 +148,18 @@ def run(directory):
         at = effects158.output_time(cfg, clip, float(candidate["story"]["anchor"]["t"]) - float(cfg["start"])) + .08
         return review158.inspect(out, cfg, meta, expected, True, ffmpeg, ffprobe, camera, at)
 
-    # 0. An ordinary replay yields zero automatic Shorts.
-    analysis = {"source": str(source), "duration": 14, "profile": "brainrot", "candidates": [fixture()],
-                "signature": creator150.signature(source)}
-    with patch.object(editor157.context156, "review", return_value=analysis):
-        ordinary = editor158.rank(analysis, Backend({"accepted": False}), sample)
-    assert not ordinary["candidates"] and ordinary["rejected"], ordinary
-    results["ordinary_candidates"] = 0
+    # 0. An ordinary replay yields zero Shorts in a strict style. From Preview 9,
+    # Brainrot/Funny always edit a picked short clip (rule-based when declined).
+    for style in ("competitive", "brainrot"):
+        analysis = {"source": str(source), "duration": 14, "profile": style, "candidates": [fixture()],
+                    "signature": creator150.signature(source)}
+        with patch.object(editor157.context156, "review", return_value=analysis):
+            ordinary = editor158.rank(analysis, Backend({"accepted": False}), sample)
+        if style == "competitive" or not ordinary.get("forced_brainrot"):
+            assert not ordinary["candidates"] and ordinary["rejected"], ordinary
+        else:
+            assert ordinary["candidates"] and ordinary["forced_brainrot"], ordinary
+        results[f"ordinary_{style}"] = len(ordinary["candidates"])
 
     # 1. Freeze frame with a sting in the gap.
     _, cand, cfg = prepare("freeze")
