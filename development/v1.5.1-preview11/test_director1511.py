@@ -58,13 +58,14 @@ class DirectorTests(unittest.TestCase):
         director1511.set_active("qwen3.5-4b")
         cfg = model_runtime150.configured()
         self.assertEqual(cfg["director"], "qwen3.5-4b")
-        self.assertEqual(Path(cfg["python"]), model_runtime150.python_for(q35))
-        self.assertTrue(cfg["speech"].startswith(str(self.base)))  # speech stays installed where it was
+        self.assertEqual(Path(cfg["python"]).resolve(), model_runtime150.python_for(q35).resolve())
+        # Speech stays installed where it was (compare resolved paths: Windows short names).
+        self.assertTrue(Path(cfg["speech"]).resolve().is_relative_to(self.base.resolve()))
         # Installed model: setup only activates, no download or runtime change.
         with patch.object(director1511, "_save", wraps=director1511._save):
             out = director1511.setup("qwen3-vl-4b", "cuda", lambda: False)
         self.assertEqual(out["director"], "qwen3-vl-4b")
-        self.assertEqual(Path(out["vision"]), four)
+        self.assertEqual(Path(out["vision"]).resolve(), four.resolve())
 
     def test_rejects_paths_outside_studio_and_unknown_models(self):
         outside = fake_env(Path(self.tmp.name), "elsewhere")
