@@ -19,6 +19,9 @@ def apply(root):
             raise ValueError(f"{name}: expected one integration point for {old[:80]!r}")
         path.write_text(source.replace(old, new), encoding="utf-8")
 
+    # Preview 7 asked the real sampler for 3 bookend frames, which it refused,
+    # so every real story review failed. Synthetic tests used a fake sampler.
+    replace("semantic150.py", "count not in (4,6,8,12)", "count not in (3,4,6,8,12)")
     # Director: structured briefs, style-gated devices, 6-25 s pacing.
     replace("model_runtime150.py", "quality153,editor157,context156", "quality153,editor158,context156")
     replace("model_runtime150.py", "a=editor157.rank(a,backend,", "a=editor158.rank(a,backend,")

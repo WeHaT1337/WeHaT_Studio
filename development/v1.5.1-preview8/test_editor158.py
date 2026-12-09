@@ -212,6 +212,36 @@ class EffectTests(unittest.TestCase):
         self.assertAlmostEqual(effects158.extra_duration(cfg, 10), 1.)
 
 
+class RealSamplerTests(unittest.TestCase):
+    """Contract tests on the real frame sampler. Preview 7 tests used a fake
+    sampler and missed that every real story review raised."""
+
+    def test_story_review_with_real_sampler(self):
+        import brainrot156
+        import semantic150
+        from unittest.mock import patch
+
+        class Backend:
+            def infer(self, times, frames, prompt):
+                assert len(times) == len(frames) and all(f.size[0] > 0 for f in frames)
+                payoff = min(range(len(times)), key=lambda i: abs(times[i] - 8.2))
+                return json.dumps(dict(DECISION, setup_frame=0, payoff_frame=payoff))
+
+        with tempfile.TemporaryDirectory() as work:
+            src = Path(work) / "raw.mp4"
+            ff("-f", "lavfi", "-i", "testsrc2=s=640x360:r=15", "-t", "16", "-c:v", "libx264", src)
+            times, frames = editor158.editor157.story_frames(src, 0., 14., [EVENT, dict(EVENT, t=12.)],
+                                                             semantic150.sample_frames, "ffmpeg", lambda: False)
+            self.assertEqual(len(times), 14)
+            cand = {"start": 0., "end": 14., "verified_events": [dict(EVENT)]}
+            with patch.object(brainrot156, "refine_events", return_value=([dict(EVENT)], [])):
+                row, reason = editor158.evaluate(cand, {"source": str(src), "profile": "brainrot"}, Backend(),
+                                                 semantic150.sample_frames, "ffmpeg", lambda: False)
+            self.assertIsNone(reason)
+            self.assertEqual(row["story"]["device"], "freeze")
+            self.assertTrue(6 - 1e-6 <= row["end"] - row["start"] <= 25 + 1e-6)
+
+
 class ReviewTests(unittest.TestCase):
     def test_obstruction_and_identity_jump(self):
         camera = {"track": [[i / 5, .45, .45, .55, .6] for i in range(25)] + [[5.2, .05, .05, .15, .2]]}
