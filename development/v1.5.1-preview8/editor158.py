@@ -92,7 +92,10 @@ def story_decision(raw, times, events, style):
     base = editor157.story_decision(json.dumps(flat), times, events, style)
     if base is None:
         return None
-    device = decision.get("device", "none")
+    device = decision.get("device")
+    if device is None and decision.get("visual") and "overlay" in DEVICES[style]:
+        # Small models sometimes omit the field; a described reaction implies an overlay.
+        device = "overlay"
     device = device if isinstance(device, str) and device in DEVICES[style] else "none"
     comedic = style in COMEDY
     base.update(

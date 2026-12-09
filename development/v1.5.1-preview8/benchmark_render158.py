@@ -96,7 +96,7 @@ def media(root):
     # Opaque animated meme (cutaway) and a green-screen meme (keyed overlay).
     ff("-f", "lavfi", "-i", "color=c=0xff00ff:s=200x120:r=10", "-t", "1.5", root / "Laughing crowd.gif")
     ff("-f", "lavfi", "-i", "color=c=0x00ff00:s=200x200:r=10", "-f", "lavfi", "-i", "color=c=0xff8800:s=80x80:r=10",
-       "-filter_complex", "[0][1]overlay=60:60", "-t", "1.5", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+       "-filter_complex", "[0][1]overlay=x='10+60*t':y=60", "-t", "1.5", "-c:v", "libx264", "-pix_fmt", "yuv420p",
        root / "Laughing face green screen.mp4")
 
 
@@ -140,6 +140,14 @@ def run(directory):
         clip = float(cfg["end"]) - float(cfg["start"])
         at = effects158.output_time(cfg, clip, float(candidate["story"]["anchor"]["t"]) - float(cfg["start"])) + .08
         return review158.inspect(out, cfg, meta, expected, True, ffmpeg, ffprobe, camera, at)
+
+    # 0. An ordinary replay yields zero automatic Shorts.
+    analysis = {"source": str(source), "duration": 14, "profile": "brainrot", "candidates": [fixture()],
+                "signature": creator150.signature(source)}
+    with patch.object(editor157.context156, "review", return_value=analysis):
+        ordinary = editor158.rank(analysis, Backend({"accepted": False}), sample)
+    assert not ordinary["candidates"] and ordinary["rejected"], ordinary
+    results["ordinary_candidates"] = 0
 
     # 1. Freeze frame with a sting in the gap.
     _, cand, cfg = prepare("freeze")
@@ -187,7 +195,11 @@ def run(directory):
     green = ((g > 200) & (r < 60) & (b < 60)).mean()
     orange = ((r > 200) & (g > 90) & (g < 170) & (b < 60)).mean()
     assert green < .01 and orange > .03, (green, orange)
-    results["chroma_overlay"] = {"green_fraction": round(float(green), 5), "subject_fraction": round(float(orange), 5)}
+    later = frame(out, row["start"] + .9)[max(0, y0):y0 + int(size), max(0, x0):x0 + int(size)]
+    moved = float(np.abs(later - im).mean())
+    assert moved > 4, "Animated overlay did not change between decoded frames"
+    results["chroma_overlay"] = {"green_fraction": round(float(green), 5), "subject_fraction": round(float(orange), 5),
+                                 "animation_change": round(moved, 2)}
 
     # 5. Full-screen cutaway.
     _, cand, cfg = prepare("cutaway")

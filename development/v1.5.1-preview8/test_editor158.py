@@ -143,6 +143,9 @@ class AssetTests(unittest.TestCase):
         self.assertEqual(cine["device"], "none")
         cfg = editor158.apply({}, {"story": cine}, 2., 12., "cinematic", lib)
         self.assertNotIn("Clown", cfg.get("music", ""))
+        implied = {k: v for k, v in DECISION.items() if k != "device"}
+        self.assertEqual(editor158.story_decision(json.dumps(implied), TIMES, [EVENT], "brainrot")["device"], "overlay")
+        self.assertEqual(editor158.story_decision(json.dumps(implied), TIMES, [EVENT], "cinematic")["device"], "none")
         clean = editor158.story_decision(json.dumps(DECISION), TIMES, [EVENT], "clean")
         self.assertEqual((clean["device"], clean["music"]), ("none", ""))
 

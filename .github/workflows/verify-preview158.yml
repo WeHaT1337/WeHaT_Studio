@@ -88,12 +88,11 @@ jobs:
           cd ../..
           xvfb-run -a -s '-screen 0 1600x1000x24' python release/preview151/test_gui.py staging/app
           xvfb-run -a -s '-screen 0 1600x1000x24' python release/preview153/test_gui.py staging/app
-      - name: Synthetic renders (Preview 7 checks and every Preview 8 device)
+      - name: Synthetic renders for every Preview 8 device and review check
         env:
           LOCALAPPDATA: ${{ runner.temp }}/appdata
         run: |
           rm -f staging/app/test_*.py
-          PYTHONPATH=staging/app xvfb-run -a python development/v1.5.1-preview7/benchmark_render.py render7
           PYTHONPATH=staging/app:development/v1.5.1-preview8 xvfb-run -a python development/v1.5.1-preview8/benchmark_render158.py render8
           python development/v1.5.1-preview8/benchmark_audio158.py --synthetic > audio-selftest.json
       - name: Upgrade, rollback and stable return
@@ -165,8 +164,6 @@ jobs:
           python -m unittest discover -s development/v1.5.1-preview7 -p test_editor157.py -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s development/v1.5.1-preview8 -p test_editor158.py -v
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python development/v1.5.1-preview7/benchmark_render.py render7
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $env:PYTHONPATH = (Resolve-Path staging/app).Path + ';' + (Resolve-Path development/v1.5.1-preview8).Path
           python development/v1.5.1-preview8/benchmark_render158.py render8
