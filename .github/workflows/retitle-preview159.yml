@@ -1,0 +1,27 @@
+name: Update Preview 9 release page
+on:
+  push:
+    branches: [codex/preview8-development]
+    paths:
+      - '.github/workflows/retitle-preview159.yml'
+      - 'release/preview159/RELEASE.md'
+permissions: {}
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: "WEHAT Studio v1.5.1 Preview 9 — Every Clip Counts"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Update title and notes only
+        run: |
+          gh release edit v1.5.1-preview.9 --title "$TITLE" --notes-file release/preview159/RELEASE.md --prerelease --latest=false
+          test "$(gh api "repos/$GH_REPO/releases/tags/v1.5.1-preview.9" --jq '[.name,.draft,.prerelease,(.assets|length)]|@tsv')" = "$(printf '%s\tfalse\ttrue\t2' "$TITLE")"
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = v1.5.0.4

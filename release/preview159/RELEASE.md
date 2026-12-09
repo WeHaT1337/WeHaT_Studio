@@ -1,15 +1,26 @@
-**⚠️ Experimental preview, not stable.** It may contain bugs or unfinished features. Stay on stable if you need a dependable release. You can switch back at any time with **Settings → Updates → Return to stable**.
+> **Experimental preview — not a stable release.** Expect rough edges. You can return to the stable version at any time from **Settings → Updates → Return to stable**.
 
-Preview 9 continues the AI Editor Overhaul 2.0 for the Creator workspace.
+## Highlights
 
-- **Brainrot and Funny always edit the short replay you pick.** Wins, multi-kills and outplays count as joke material (ironic hype, aura), not only fails. If the vision model still declines, a rule-based edit is built from the confirmed moments, or from the busiest moments when none are confirmed. Competitive, Cinematic and Clean still reject ordinary replays.
-- **One sound per beat:** each confirmed beat in a Brainrot edit (for example every elimination of a streak) gets its own sound effect, never the same file twice in one clip.
-- **Your GIFs and videos appear beside the action** in Brainrot even without transparency or a green screen.
-- **Whole streaks stay in the cut:** confirmed beats that follow within a few seconds are kept.
-- **Fix:** when the model accepted a moment but pointed at the wrong frame, the whole clip was rejected ("Payoff frame does not corroborate the event"). Timing now snaps to the confirmed moment.
-- **Fix:** short top-down replays could be misclassified by the model and skip the scoreboard checks. A detected top-down scoreboard now decides the route.
-- The render review rebalances each sound effect individually against the game audio.
+**Your pick, always edited.** In Brainrot and Funny styles, a short replay you choose is never rejected. Wins, multi-eliminations and outplays are treated as comedy material alongside fails. If the vision model declines, Studio builds the edit from the confirmed moments in the replay.
 
-Windows and Linux checks covered startup, unit tests, synthetic renders, upgrade from Preview 8, rollback and return to stable. Editing quality across many raw recordings and NVIDIA performance are still being evaluated. Automatic camera tracking can fall back to a full-frame layout on ultrawide recordings or at very low health.
+**A sound for every beat.** Each confirmed moment in a streak gets its own sound effect, chosen from your media folder by meaning and mood. The same file is never used twice in one clip.
 
-To install, open **Settings → Updates → Check for updates** and confirm the prerelease prompt.
+**Your reactions on screen.** Animated GIFs and videos from your media folder now appear beside the action, including files without transparency or a green screen.
+
+**Complete streaks.** Moments that follow each other within a few seconds stay together in the final cut.
+
+## Fixes
+
+- Highlights were rejected when the vision model selected the wrong frame for a confirmed moment. Timing now aligns to the confirmed moment.
+- Some top-down recordings were misidentified, which skipped the scoreboard-based highlight checks. A detected scoreboard now takes priority.
+- Sound effects are balanced individually against the game audio during render review.
+
+## Known issues
+
+- Automatic camera tracking may fall back to a full-frame layout on ultrawide recordings or when the player's health is very low.
+- Competitive, Cinematic and Clean styles continue to skip ordinary replays by design.
+
+## Install
+
+Open **Settings → Updates → Check for updates** and confirm the pre-release prompt. Projects and settings are preserved.
