@@ -2,7 +2,7 @@
 from pathlib import Path
 import shutil
 
-MODULES = ("camera1511.py",)
+MODULES = ("camera1511.py", "director1511.py")
 OLD, NEW = "1.5.1-preview.10", "1.5.1-preview.11"
 
 
@@ -81,6 +81,62 @@ def apply(root):
     # dropout). Regroup into 1024-sample frames with continuous timestamps.
     replace("shorts_engine.py", "if normalization or fade:filters.append(mixed+(normalization or 'anull')+fade+'[afinal]')",
             "if normalization or fade:filters.append(mixed+(normalization or 'anull')+fade+',asetnsamples=n=1024:p=0,asetpts=N/SR/TB[afinal]')")
+    # Director model choice: Qwen3-VL 2B / 4B (current runtime) and Qwen3.5 4B
+    # (separate transformers 5 runtime). Pinned revisions, remote code off.
+    replace("semantic150.py", """        from transformers import AutoProcessor,Qwen3VLForConditionalGeneration
+""", """        import transformers
+        from transformers import AutoProcessor
+        self.model_type=json.loads((p/"config.json").read_text(encoding="utf-8")).get("model_type","")
+        model_class=(transformers.Qwen3VLForConditionalGeneration if self.model_type=="qwen3_vl"
+                     else transformers.AutoModelForImageTextToText)
+        dtype_key="dtype" if int(transformers.__version__.split(".")[0])>=5 else "torch_dtype"
+""")
+    replace("semantic150.py", """        self.model=Qwen3VLForConditionalGeneration.from_pretrained(str(p),local_files_only=True,
+            trust_remote_code=False,use_safetensors=True,
+            torch_dtype=torch.bfloat16 if self.device=="cuda" and torch.cuda.is_bf16_supported() else
+                torch.float16 if self.device=="cuda" else torch.float32,
+            attn_implementation="sdpa").to(self.device).eval()""", """        self.model=model_class.from_pretrained(str(p),local_files_only=True,
+            trust_remote_code=False,use_safetensors=True,
+            **{dtype_key:torch.bfloat16 if self.device=="cuda" and torch.cuda.is_bf16_supported() else
+                torch.float16 if self.device=="cuda" else torch.float32},
+            attn_implementation="sdpa").to(self.device).eval()""")
+    replace("semantic150.py", """        inputs=self.processor.apply_chat_template(messages,tokenize=True,add_generation_prompt=True,
+                return_dict=True,return_tensors="pt").to(self.device)""", """        # Qwen3.5 thinks aloud by default; the director needs the JSON answer only.
+        extra={"enable_thinking":False} if getattr(self,"model_type","")=="qwen3_5" else {}
+        inputs=self.processor.apply_chat_template(messages,tokenize=True,add_generation_prompt=True,
+                return_dict=True,return_tensors="pt",**extra).to(self.device)""")
+    replace("semantic150.py", """        return self.processor.batch_decode(trimmed,skip_special_tokens=True,
+            clean_up_tokenization_spaces=False)[0]""", """        text=self.processor.batch_decode(trimmed,skip_special_tokens=True,
+            clean_up_tokenization_spaces=False)[0]
+        if "</think>" in text:text=text.rsplit("</think>",1)[1]
+        return text.strip()""")
+    replace("model_runtime150.py", "def configured():", """def configured():
+    import director1511
+    return director1511.apply_active(base_configured())
+
+def base_configured():""")
+    replace("model_runtime150.py", """    py=cfg["python"] if cfg else sys.executable
+""", """    py=cfg["python"] if cfg else sys.executable
+    import director1511
+    # Run the analysis in the runtime that matches the chosen model folder.
+    py=next((r["python"] for r in director1511.installed().values()
+             if vision and Path(r["vision"]).resolve()==Path(vision).resolve()),py)
+""")
+    # Creator setup buttons open the director model picker.
+    replace("creator150.py", """    def setup_models(device):
+        if state["busy"]:return
+""", """    def setup_models(device):
+        if state["busy"]:return
+        import director1511
+        key=director1511.choose(top,device)
+        if not key:return
+        if key in director1511.installed() and (model_runtime150.base_configured() or {}).get("device")==device:
+            start_worker(lambda c,e:director1511.setup(key,device,c,e),"setup");return
+""")
+    replace("creator150.py", """        start_worker(lambda c,e:model_runtime150.setup(device,c,e),"setup")""",
+            """        start_worker(lambda c,e:director1511.setup(key,device,c,e),"setup")""")
+    replace("creator150.py", """status.set("Creator AI installed. Analyze a recording to use the local models.")""",
+            """status.set(f"Creator AI ready with {v.get('director','qwen3-vl-2b')}. Analyze a recording to use it.")""")
     for name in ("studio.py", "updater.py", "release_preflight.py", "changelog_ui.py",
                  "START_HERE.txt", "tracking_ui140.py", "ai_beta1.py"):
         path = root / name

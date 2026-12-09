@@ -49,7 +49,7 @@ jobs:
           cd staging/app
           for t in test_highlights test_caption150 test_meme_audio test_production test_retention150 test_semantic150 \
                    test_visual150 test_quality151 test_quality152 test_quality153 test_camera154 test_payoff1541 \
-                   test_brainrot156 test_editor157 test_editor158 test_routing159 test_brainrot159 test_camera1511; do
+                   test_brainrot156 test_editor157 test_editor158 test_routing159 test_brainrot159 test_camera1511 test_director1511; do
             xvfb-run -a python -m unittest -v $t
           done
           cd ../..
@@ -131,13 +131,50 @@ jobs:
           python development/v1.5.1-preview10/test_gui1510.py staging/app
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # Run tests from inside the package so packaged modules are imported.
-          Copy-Item development/v1.5.1-preview7/test_editor157.py, development/v1.5.1-preview8/test_editor158.py, development/v1.5.1-preview9/test_routing159.py, development/v1.5.1-preview9/test_brainrot159.py, development/v1.5.1-preview11/test_camera1511.py staging/app/
+          Copy-Item development/v1.5.1-preview7/test_editor157.py, development/v1.5.1-preview8/test_editor158.py, development/v1.5.1-preview9/test_routing159.py, development/v1.5.1-preview9/test_brainrot159.py, development/v1.5.1-preview11/test_camera1511.py, development/v1.5.1-preview11/test_director1511.py staging/app/
           Push-Location staging/app
-          python -m unittest -v test_editor157 test_editor158 test_routing159 test_brainrot159 test_camera1511
+          python -m unittest -v test_editor157 test_editor158 test_routing159 test_brainrot159 test_camera1511 test_director1511
           $code = $LASTEXITCODE
-          Remove-Item test_editor157.py, test_editor158.py, test_routing159.py, test_brainrot159.py, test_camera1511.py
+          Remove-Item test_editor157.py, test_editor158.py, test_routing159.py, test_brainrot159.py, test_camera1511.py, test_director1511.py
           Pop-Location
           if ($code -ne 0) { exit $code }
           $env:PYTHONPATH = (Resolve-Path staging/app).Path + ';' + (Resolve-Path development/v1.5.1-preview8).Path
           python development/v1.5.1-preview8/benchmark_render158.py render8
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  real-models:
+    # Real pinned models through Studio's loader on CPU (download, load, answer).
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - key: qwen3-vl-2b
+            transformers: '4.57.6'
+          - key: qwen3.5-2b
+            transformers: '5.27.0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: preview11-verified-package
+          path: dist
+      - name: Runtime like the managed Creator AI setup (CPU build)
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          python -m zipfile -e dist/WEHAT_Studio_v1.5.1-preview.11.zip app
+          python -m pip install "torch==2.7.1" "torchvision==0.22.1" --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "transformers==${{ matrix.transformers }}" "pillow<13" "numpy<3" "accelerate>=1.1" opencv-python-headless
+      - name: Download, load and ask the director prompt
+        env:
+          LOCALAPPDATA: ${{ runner.temp }}/appdata
+        run: python development/v1.5.1-preview11/real_models1511.py app ${{ matrix.key }} ${{ runner.temp }}/models
