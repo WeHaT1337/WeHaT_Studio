@@ -134,6 +134,57 @@ def review(analysis,backend,sample,ffmpeg,limit,progress,cancel):''')
             return max(.2, min(2.5, 10 ** ((10 - near[0]["rise_lu"]) / 20)))
         rows = json.loads(new.get("extra_sounds", "[]"))
         new["extra_sounds"] = json.dumps([[t, n, int(max(5, min(100, round(v * gain(t)))))] for t, n, v in rows])""")
+    # Event anchors come from the scoreboard or two-pass review. When a small
+    # model accepts a story but points at the wrong frame, snap the timing to the
+    # confirmed anchor instead of rejecting the whole story.
+    replace("editor158.py", """    base = editor157.story_decision(json.dumps(flat), times, events, style)
+    if base is None:
+        return None""", """    snapped = snap_to_anchor(flat, times, events)
+    base = editor157.story_decision(json.dumps(flat), times, events, style)
+    if base is None:
+        return None
+    if snapped:
+        base["timing_snapped"] = snapped""")
+    replace("editor158.py", "def story_decision(raw, times, events, style):", '''def snap_to_anchor(flat, times, events):
+    """Return what was corrected, or None. Never invents an event."""
+    if flat.get("accepted") is not True or not events or not times:
+        return None
+    fixed = []
+    payoff, setup, event = (flat.get(k) for k in ("payoff_frame", "setup_frame", "event"))
+    if type(event) is not int or not 0 <= event < len(events):
+        at = times[payoff] if type(payoff) is int and 0 <= payoff < len(times) else None
+        event = (min(range(len(events)), key=lambda i: abs(float(events[i]["t"]) - at)) if at is not None
+                 else len(events) - 1)
+        flat["event"] = event
+        fixed.append("event")
+    anchor = events[event]
+    lo, hi = float(anchor["interval"][0]) - .35, float(anchor["t"]) + 2.
+    if type(payoff) is not int or not 0 <= payoff < len(times) or not lo <= times[payoff] <= hi:
+        inside = [i for i, t in enumerate(times) if lo <= t <= hi]
+        if not inside:
+            return None
+        payoff = min(inside, key=lambda i: abs(times[i] - float(anchor["t"]) - .3))
+        flat["payoff_frame"] = payoff
+        fixed.append("payoff")
+    if type(setup) is not int or not 0 <= setup < payoff or times[setup] >= float(anchor["t"]) - .15:
+        earlier = [i for i in range(payoff) if times[i] < float(anchor["t"]) - .15]
+        if not earlier:
+            return None
+        flat["setup_frame"] = earlier[0]
+        fixed.append("setup")
+    return fixed or None
+
+
+def story_decision(raw, times, events, style):''')
+    # Never cut a streak mid-way: confirmed beats chained within 6 s after the
+    # payoff stay in the Short (still capped at 25 s, still ending at a death).
+    replace("pacing158.py", """    right = max(story["payoff"], anchor) + TAIL.get(style, 1.)
+""", """    last = max(story["payoff"], anchor)
+    for t in sorted(float(e["t"]) for e in events if e.get("precise") and e.get("kind") != "death"):
+        if last < t <= last + 6. and t < end:
+            last = t
+    right = last + TAIL.get(style, 1.)
+""")
     # The reviewer checks effect timing against every confirmed beat, not one.
     replace("review158.py", """    if story_time is not None:
         late = [round(t - story_time, 2) for t, _, _, _ in timeline if abs(t - story_time) > .3]""",
