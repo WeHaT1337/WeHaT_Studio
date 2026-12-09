@@ -1,0 +1,53 @@
+name: Publish Preview 11 prerelease
+on:
+  push:
+    branches: [codex/preview8-development]
+    paths:
+      - '.github/workflows/publish-preview1511.yml'
+permissions: {}
+concurrency:
+  group: preview1511-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SHA: a4b91d5aed3ba1b3d4307fe71565b30b38cffcd7cef8d0eb3ab39ea49fd2bfb7
+      TESTED: 14519faa1c492ab77de0cc13ca669943cf1030f0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Rebuild the exact tested package
+        run: |
+          gh release download v1.5.1-preview.10 --dir baseline
+          (cd baseline && sha256sum -c WEHAT_Studio_v1.5.1-preview.10.zip.sha256)
+          python release/preview1511/build.py baseline/WEHAT_Studio_v1.5.1-preview.10.zip staging/app dist
+          test "$(sha256sum dist/WEHAT_Studio_v1.5.1-preview.11.zip | cut -d' ' -f1)" = "$SHA"
+          (cd dist && sha256sum -c WEHAT_Studio_v1.5.1-preview.11.zip.sha256)
+          gh release download v1.5.0.4 --pattern 'WEHAT_Studio_v1.5.0.4.zip*' --dir stable
+          (cd stable && sha256sum -c WEHAT_Studio_v1.5.0.4.zip.sha256)
+          python release/preview1511/test_upgrade.py baseline/WEHAT_Studio_v1.5.1-preview.10.zip stable/WEHAT_Studio_v1.5.0.4.zip dist/WEHAT_Studio_v1.5.1-preview.11.zip
+      - name: Create prerelease (never latest, never stable)
+        run: |
+          if gh release view v1.5.1-preview.11 >/dev/null 2>&1; then echo "Release already exists"; exit 1; fi
+          gh release create v1.5.1-preview.11 --target "$TESTED" --draft --prerelease --latest=false \
+            --title "WEHAT Studio v1.5.1 Preview 11 — Locked On" --notes-file release/preview1511/RELEASE.md \
+            dist/WEHAT_Studio_v1.5.1-preview.11.zip dist/WEHAT_Studio_v1.5.1-preview.11.zip.sha256
+          gh release download v1.5.1-preview.11 --dir check
+          (cd check && sha256sum -c WEHAT_Studio_v1.5.1-preview.11.zip.sha256)
+          test "$(sha256sum check/WEHAT_Studio_v1.5.1-preview.11.zip | cut -d' ' -f1)" = "$SHA"
+          gh release edit v1.5.1-preview.11 --draft=false --prerelease --latest=false
+          test "$(gh api "repos/$GH_REPO/releases/tags/v1.5.1-preview.11" --jq '[.draft,.prerelease,(.assets|length)]|@tsv')" = "$(printf 'false\ttrue\t2')"
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = v1.5.0.4
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/v1.5.1-preview.11" --jq .object.sha)" = "$TESTED"
+          echo "Published prerelease v1.5.1-preview.11, SHA256 $SHA"
