@@ -254,7 +254,7 @@ def run(directory):
     # 8. Reviewer: an over-loud effect, then the revision.
     _, cand, cfg = prepare("none")
     cue = round(EVENT["t"] - float(cfg["start"]) + .08, 3)
-    quiet = dict(cfg, game_volume="2", extra_sounds=json.dumps([[cue, "file:" + str(lib / "Buzzer.wav"), 100]]))
+    quiet = dict(cfg, game_volume="2", audio_normalize="Off", extra_sounds=json.dumps([[cue, "file:" + str(lib / "Buzzer.wav"), 100]]))
     rep = review(render("loud", quiet), quiet, cand)
     assert any("louder" in f for f in rep["faults"]), rep
     fixed, _ = review158.revise(quiet, rep)

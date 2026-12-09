@@ -6,4 +6,5 @@ Highlights
 - Creator Shorts are loudness-normalized by default.
 
 Fixes
+- With loudness normalization on, audio could drop out briefly when a Short was played from a point other than the start. Audio frames and timestamps are now regular.
 - Random words from in-game voice lines no longer appear as captions on gameplay highlights.

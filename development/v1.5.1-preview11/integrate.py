@@ -76,6 +76,11 @@ def apply(root):
     replace("creator150.py", """                if e.get("precise") and 0<float(e["t"])-float(c["start"])<clip]""",
             """                if e.get("precise") and 0<float(e["t"])-float(c["start"])<clip]
             at+=[float(x)-float(c.get("timeline_shift") or 0) for x in (job["candidate"].get("edit_review") or {}).get("beats",[])]""")
+    # Loudness normalization emits odd-sized audio frames; the AAC track then
+    # holds 1-sample packets and seeking lands in the wrong place (heard as a
+    # dropout). Regroup into 1024-sample frames with continuous timestamps.
+    replace("shorts_engine.py", "if normalization or fade:filters.append(mixed+(normalization or 'anull')+fade+'[afinal]')",
+            "if normalization or fade:filters.append(mixed+(normalization or 'anull')+fade+',asetnsamples=n=1024:p=0,asetpts=N/SR/TB[afinal]')")
     for name in ("studio.py", "updater.py", "release_preflight.py", "changelog_ui.py",
                  "START_HERE.txt", "tracking_ui140.py", "ai_beta1.py"):
         path = root / name
